@@ -1,7 +1,7 @@
 /* StrongGym — service worker: funcionamento offline da interface e notificações.
    Pedidos à API (/api/) e config.js vão sempre à rede; os restantes ficheiros
    vêm da rede e ficam guardados para funcionar sem ligação. */
-const CACHE = 'stronggym-v6';
+const CACHE = 'stronggym-v7';
 const SHELL = ['./', './index.html', './styles.css', './i18n.js', './i18n-en.js', './demo.js', './myplan.js', './food.js', './app.js', './demo-seed.json', './favicon.svg', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => Promise.allSettled(SHELL.map(url => cache.add(url)))).then(() => self.skipWaiting()));
@@ -16,7 +16,9 @@ self.addEventListener('fetch', event => {
   if (url.origin !== location.origin || url.pathname.includes('/api/') || url.pathname.includes('/download/') || url.pathname.endsWith('/__version')) return;
   /* Rede primeiro: com o servidor ligado mostra sempre a versão mais recente;
      sem rede, usa a cópia guardada. */
-  event.respondWith(fetch(req).then(res => {
+  /* cache: 'no-cache' confirma sempre com o servidor se há versão nova (atualizações aparecem logo). */
+  const fresh = req.mode === 'navigate' ? fetch(req.url, {cache: 'no-cache', credentials: 'same-origin'}) : fetch(req, {cache: 'no-cache'});
+  event.respondWith(fresh.then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
   }).catch(() => caches.match(req, {ignoreSearch: true}).then(cached => cached || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
