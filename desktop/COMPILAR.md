@@ -8,10 +8,6 @@ Janela própria do Windows que abre a StrongGym, feita em Go com o WebView2 (o m
 
 O site descarrega o ficheiro em `download/stronggym.exe` (no projeto local: `dist/download/stronggym.exe`).
 
-## Compilação automática no GitHub
-
-No repositório do site, a ação **App para computador** (`.github/workflows/desktop.yml`) compila o `stronggym.exe` sozinha sempre que algum ficheiro desta pasta muda, e guarda-o em `download/stronggym.exe`. Também se pode correr à mão em *Actions → App para computador → Run workflow*.
-
 ## Compilar no computador (opcional)
 
 Precisa do [Go](https://go.dev/dl/) 1.21 ou superior. Nesta pasta:
