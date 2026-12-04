@@ -1,7 +1,7 @@
 /* StrongGym — service worker: funcionamento offline da interface e notificações.
    Pedidos à API (/api/) e config.js vão sempre à rede; os restantes ficheiros
    vêm da rede e ficam guardados para funcionar sem ligação. */
-const CACHE = 'stronggym-v5';
+const CACHE = 'stronggym-v6';
 const SHELL = ['./', './index.html', './styles.css', './i18n.js', './i18n-en.js', './demo.js', './myplan.js', './food.js', './app.js', './demo-seed.json', './favicon.svg', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => Promise.allSettled(SHELL.map(url => cache.add(url)))).then(() => self.skipWaiting()));
@@ -13,7 +13,7 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin || url.pathname.includes('/api/') || url.pathname.endsWith('/__version')) return;
+  if (url.origin !== location.origin || url.pathname.includes('/api/') || url.pathname.includes('/download/') || url.pathname.endsWith('/__version')) return;
   /* Rede primeiro: com o servidor ligado mostra sempre a versão mais recente;
      sem rede, usa a cópia guardada. */
   event.respondWith(fetch(req).then(res => {

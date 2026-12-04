@@ -351,3 +351,72 @@ body{overscroll-behavior-y:none}
 .install-url .icon{color:var(--pink);flex-shrink:0}
 dialog .fd-install{margin-top:0}
 @media(display-mode:standalone){.install-link,.login-install{display:none!important}}
+
+/* ---------- Entrar / Registar ---------- */
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--border);border-radius:12px;background:var(--panel2);margin-bottom:26px}
+.auth-tabs button{border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:15px;font-weight:700;padding:11px 8px;cursor:pointer;min-height:44px}
+.auth-tabs button.on{background:var(--pink);color:#fff;box-shadow:0 6px 18px #ff00ff33}
+.auth-tabs button:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.field-hint{display:block;margin:-6px 0 14px;color:var(--muted);font-size:13px;line-height:1.4}
+#auth-error:empty{display:none}
+#auth-error{display:grid;gap:12px}
+.auth-register-cta{width:100%;justify-content:center}
+/* ---------- Escolher onde instalar ---------- */
+.install-choice{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}
+.install-option{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:26px 18px;border:1px solid var(--border);border-radius:16px;background:var(--panel2);color:var(--text);font:inherit;text-decoration:none;cursor:pointer;transition:border-color .15s,transform .15s;min-height:170px}
+.install-option:hover,.install-option:focus-visible{border-color:var(--pink);transform:translateY(-2px);outline:none}
+.install-option.suggested{border-color:#ff00ff88;box-shadow:0 0 0 1px #ff00ff33 inset}
+.install-option .icon{width:40px;height:40px;color:var(--pink)}
+.install-option b{font-size:20px}
+.install-option b,.install-option small{display:block}
+.install-option small{color:var(--muted);font-size:14px;line-height:1.4;margin-top:6px}
+.install-later{text-align:center;margin-top:16px}
+.fd-install.one{grid-template-columns:1fr}
+.small-note{font-size:14px;margin-top:14px}
+.small-note a{color:var(--pink)}
+@media(max-width:560px){.install-choice{grid-template-columns:1fr}.install-option{min-height:0;padding:18px;flex-direction:row;text-align:left;justify-content:flex-start}.install-option .icon{flex-shrink:0;width:34px;height:34px}.install-option b{font-size:18px}}
+
+/* ===== Site totalmente responsivo (telemóvel, tablet e computador) ===== */
+.metric-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.topbar-spacer{min-width:0}
+.profile-name,.profile-plan{display:block;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.sidebar-mode{display:none}
+.sidebar-mode button{display:flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:700;padding:9px 6px;cursor:pointer;min-height:40px}
+.sidebar-mode button .icon{width:16px;height:16px}
+.sidebar-mode button.on{background:var(--pink);color:#fff}
+@media(max-width:1100px){.profile-btn .profile-name,.profile-btn .profile-plan{display:none}}
+@media(max-width:980px){.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Tablet: o menu lateral abre pelo botão ☰, para dar mais espaço ao conteúdo */
+@media(min-width:761px) and (max-width:900px){.sidebar{transform:translateX(-100%);transition:transform .2s;width:272px}.sidebar.open{transform:none}.overlay.open{display:block;position:fixed;inset:0;background:#0009;backdrop-filter:blur(3px);z-index:25}.shell{margin-left:0}.mobile-menu{display:grid}.topbar-spacer{flex:1}.topbar .header-divider{display:none}}
+@media(max-width:900px){.sidebar-mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--border);border-radius:12px;background:var(--panel2);margin:0 0 18px}}
+@media(max-width:560px){
+ .topbar .mode-select{display:none}
+ .page-heading{flex-direction:column;align-items:stretch;gap:14px}
+ .page-heading h1{font-size:30px}
+ .page-heading .heading-actions{padding-top:0;flex-wrap:wrap}
+ .page-heading .heading-actions>.btn{flex:1 1 auto;justify-content:center}
+ .agenda-toolbar{flex-wrap:wrap}
+ .agenda-toolbar .heading-actions{flex:1 1 auto;justify-content:space-between;flex-wrap:nowrap}
+ .date-jump{flex:1 1 140px}.date-jump input{width:100%}
+ .panel-heading{flex-wrap:wrap}
+ .table-wrap{margin:0}
+ .data-table.stack{white-space:normal}
+ .data-table.stack thead{display:none}
+ .data-table.stack,.data-table.stack tbody,.data-table.stack tr{display:block;width:100%}
+ .data-table.stack tr{padding:12px 0;border-bottom:1px solid var(--border)}
+ .data-table.stack tr:last-child{border-bottom:0}
+ .data-table.stack td{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:6px 0;border:0;text-align:right;min-width:0}
+ .data-table.stack td::before{content:attr(data-label);color:var(--muted);font-size:12px;letter-spacing:.6px;text-transform:uppercase;text-align:left;flex-shrink:0}
+ .data-table.stack td:first-child{display:block;text-align:left;padding-bottom:8px}
+ .data-table.stack td:first-child::before,.data-table.stack td[data-label=""]::before{display:none}
+ .metric-grid.three{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+ .calendar-days{display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:6px;padding-bottom:6px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+ .calendar-days .day{flex:1 0 56px;scroll-snap-align:start}
+ .form-actions{flex-wrap:wrap}
+ .form-actions .btn{flex:1 1 auto;justify-content:center}
+ dialog{width:calc(100% - 20px);padding:20px}
+ .modal-header h2{font-size:22px}
+ .login-form-area{padding:28px 18px}
+}
+@media(max-width:480px){.login-story{padding-top:74px}.login-prefs{top:16px;right:14px}}
+@media(max-width:380px){.metric-grid{grid-template-columns:1fr}.metric-grid.three{grid-template-columns:1fr}.login-story h1{font-size:46px}}
