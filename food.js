@@ -183,7 +183,7 @@ function fdAnalyse(text){
 /* ---------- Deteção da app ---------- */
 function fdIsPhone(){const ua=navigator.userAgent||'';return /iPhone|iPod|Android|Mobile/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)||/iPad/.test(ua);}
 function fdIsInstalled(){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||(window.matchMedia&&matchMedia('(display-mode: fullscreen)').matches)||navigator.standalone===true;}
-function fdIsApp(){/* Os donos (administradores) têm acesso a tudo, em qualquer dispositivo. */if(typeof state!=='undefined'&&state&&state.user&&state.user.role==='admin')return true;try{if(localStorage.getItem('stronggym-force-app')==='1')return true;}catch(_){}return fdIsPhone()&&fdIsInstalled();}
+function fdIsApp(){/* No telemóvel, os donos (administradores) usam o leitor mesmo sem instalar a app. */if(fdIsPhone()&&typeof state!=='undefined'&&state&&state.user&&state.user.role==='admin')return true;try{if(localStorage.getItem('stronggym-force-app')==='1')return true;}catch(_){}return fdIsPhone()&&fdIsInstalled();}
 function fdIsIOS(){const ua=navigator.userAgent||'';return /iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);}
 
 /* ---------- Ecrã ---------- */

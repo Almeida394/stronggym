@@ -7,7 +7,7 @@ window.StrongGymDemo = (() => {
   const key = 'stronggym-online-v2';
   const OWNERS = [['RodrigoAlmeida', 'Rodrigo Almeida'], ['GuilhermeSantos', 'Guilherme Santos']];
   const OWNER_PASSWORD = '12345';
-  const OWNER_PLAN = {id: 'owner', name: 'Dono', price: 0, hidden: true, features: ['Acesso total e gratuito', 'Área de membro e de administração', 'My Plan completo (ginásio e casa)', 'Leitor de comida em qualquer dispositivo']};
+  const OWNER_PLAN = {id: 'owner', name: 'Dono', price: 0, hidden: true, features: ['Acesso total e gratuito', 'Área de membro e de administração', 'My Plan completo (ginásio e casa)', 'Leitor de comida no telemóvel, sem instalar a app']};
   let db = null;
   const today = () => new Date().toLocaleDateString('en-CA');
   const nowIso = () => new Date().toISOString();
@@ -46,7 +46,7 @@ window.StrongGymDemo = (() => {
         classes: [], notices: [], leads: [], staff: [], shifts: [], bookings: [], visits: [], completions: [], workouts: {}, progress: [],
         tickets: [], noticeReads: [], challengeJoins: [], challengeRewards: {}, capacity: (seed.occupancy && seed.occupancy.capacity) || 80};
     }
-    if (!db.plans.some(p => p.id === 'owner')) db.plans.push(OWNER_PLAN);
+    db.plans = db.plans.filter(p => p.id !== 'owner').concat([OWNER_PLAN]);
     for (const [login, name] of OWNERS) {
       if (!findUser(login)) db.users.push({id: uid(), username: login, password: await hash(OWNER_PASSWORD),
         data: {username: login, name, email: '', phone: '', goal: 'Melhorar a forma física', plan: 'owner', role: 'admin', memberSince: today()}});

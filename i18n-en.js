@@ -480,7 +480,7 @@ Object.assign(SG.dict,{
 "Acesso total e gratuito": "Full, free access",
 "Área de membro e de administração": "Member and admin areas",
 "My Plan completo (ginásio e casa)": "Full My Plan (gym and home)",
-"Leitor de comida em qualquer dispositivo": "Food scanner on any device",
+"Leitor de comida no telemóvel, sem instalar a app": "Food scanner on your phone, no install needed",
 "Versão online · as contas ficam guardadas neste dispositivo": "Online version · accounts are stored on this device",
 "Conta": "Account",
 "Registo não encontrado.": "Record not found.",
