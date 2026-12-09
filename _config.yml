@@ -1,0 +1,7 @@
+# GitHub Pages (Jekyll): publica só o site. O backend PHP não corre no GitHub Pages.
+exclude:
+  - backend
+  - tests
+  - frontend/desktop
+  - package.json
+  - README.md

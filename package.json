@@ -1,0 +1,16 @@
+{
+  "name": "stronggym",
+  "private": true,
+  "description": "StrongGym — PAP: app de ginásio (frontend em HTML/CSS/JS, backend em PHP + MySQL)",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/run-tests.mjs",
+    "test:frontend": "node tests/run-tests.mjs --frontend",
+    "test:backend": "node tests/run-tests.mjs --backend",
+    "test:e2e": "node tests/run-tests.mjs --e2e",
+    "test:apache": "node tests/run-tests.mjs --apache"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

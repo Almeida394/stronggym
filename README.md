@@ -1,2 +1,97 @@
-# stronggym
-StrongGym — PAP: app de ginásio (My Plan, leitor de comida, PT/EN, modo claro/escuro)
+# StrongGym
+
+StrongGym — PAP: app de ginásio (My Plan, leitor de comida, aulas, check-in, desafios, área de administração, PT/EN, modo claro/escuro).
+
+- **Site online:** <https://almeida394.github.io/stronggym/> (funciona sem servidor; os dados ficam no navegador)
+- **No computador:** WampServer (Apache + MySQL + PHP), em <http://localhost/stronggym/>
+
+## Estrutura do projeto
+
+```
+stronggym/
+├── frontend/                 O site (o que corre no navegador)
+│   ├── index.html            Página única: carrega os scripts abaixo
+│   ├── config.js             Liga o frontend ao backend (ver "Ligação" mais abaixo)
+│   ├── app.js                Aplicação principal: páginas, navegação e pedidos à API
+│   ├── myplan.js · food.js   My Plan e leitor de comida
+│   ├── demo.js               Modo online: imita a API no navegador (GitHub Pages)
+│   ├── i18n.js · i18n-en.js  Tradução para inglês
+│   ├── styles.css · icons/   Aspeto do site
+│   ├── manifest.json · sw.js App instalável (PWA) e funcionamento offline
+│   ├── demo-seed.json        Planos e desafios iniciais
+│   ├── download/             stronggym.exe (app para Windows)
+│   └── desktop/              Código da app para Windows (Go + WebView2)
+├── backend/                  API em PHP + base de dados MySQL
+│   ├── api/index.php         Único ficheiro PHP acessível pela web (entrada da API)
+│   ├── src/StrongGym.php     Lógica: contas, sessões, aulas, check-in, desafios, administração
+│   ├── src/Database.php      Ligação ao MySQL (PDO) e instalação automática da base de dados
+│   ├── src/helpers.php       Validação dos dados e erros
+│   ├── database/schema.sql   Tabelas do MySQL
+│   └── config.php            Ligação ao MySQL (root sem palavra-passe, como no WampServer)
+├── tests/                    Testes automáticos (npm test)
+├── index.html                Reencaminha para frontend/ (para o GitHub Pages)
+└── .htaccess                 Proteções do Apache
+```
+
+## Instalar no WampServer
+
+1. Liga o **WampServer** (ícone verde na barra de tarefas).
+2. Põe o projeto em `C:\wamp64\www\stronggym` — clonando o repositório para lá, ou criando uma ligação
+   para a pasta onde ele está (PowerShell):
+   ```powershell
+   New-Item -ItemType Junction -Path C:\wamp64\www\stronggym -Target "C:\caminho\para\stronggym"
+   ```
+3. Abre <http://localhost/stronggym/>.
+
+Não é preciso importar nada: no primeiro pedido, o backend cria sozinho a base de dados `stronggym`, as tabelas,
+os planos, os desafios e as contas dos donos (**RodrigoAlmeida** e **GuilhermeSantos**, administradores, com a
+mesma palavra-passe do site online). A estrutura também está em `backend/database/schema.sql` para ver no phpMyAdmin.
+
+Se o MySQL tiver palavra-passe ou outra porta, cria `backend/config.local.php` (não vai para o GitHub):
+
+```php
+<?php return ['db_pass' => 'a-minha-palavra-passe', 'db_port' => 3306];
+```
+
+## Ligação entre o frontend e o backend
+
+O `frontend/config.js` decide para onde vão os pedidos:
+
+| Onde está o site | Modo | Quem responde | Onde ficam os dados |
+|---|---|---|---|
+| GitHub Pages (`*.github.io`) | online | `frontend/demo.js`, no navegador | `localStorage` do navegador |
+| WampServer ou outro servidor | backend | `backend/api/index.php` (PHP) | MySQL, base de dados `stronggym` |
+
+O `app.js` faz sempre os mesmos pedidos e o `config.js` só muda o destino:
+
+| Pedido | Método | Para quê |
+|---|---|---|
+| `…/backend/api/index.php/register` | POST | Criar conta (`username`, `password`) |
+| `…/backend/api/index.php/login` | POST | Entrar (cookie de sessão HttpOnly + token CSRF) |
+| `…/backend/api/index.php/state` | GET | Todos os dados do membro (e da administração) |
+| `…/backend/api/index.php/action` | POST | Ações: `class.book`, `checkin.toggle`, `admin.class.add`… |
+| `…/backend/api/index.php/logout` | POST | Terminar sessão |
+| `…/backend/api/index.php/health` | GET | O backend e o MySQL estão ligados? (usado pela app de Windows) |
+
+## Testes
+
+Precisa do [Node.js](https://nodejs.org/) 22 ou superior e do WampServer ligado. Na pasta do projeto:
+
+```powershell
+npm test
+```
+
+| Comando | O que testa |
+|---|---|
+| `npm run test:frontend` | Ficheiros do site e da PWA, `config.js`, ligação ao backend, modo online (`demo.js`) e My Plan |
+| `npm run test:backend` | API PHP + MySQL: contas, sessões, segurança, aulas, check-in, desafios, administração |
+| `npm run test:e2e` | O site no Edge/Chrome (sem janela): registo, login, check-in, inglês, telemóvel, modo app, administração |
+| `npm run test:apache` | A instalação no WampServer: o site abre e os ficheiros privados estão protegidos |
+
+Os testes do backend e do navegador usam uma base de dados à parte (`stronggym_test`), criada e apagada pelos
+próprios testes. Os testes do Apache só leem: não alteram a base de dados verdadeira.
+
+## App para Windows
+
+`frontend/desktop/` tem o código da app `stronggym.exe` (instruções em `frontend/desktop/COMPILAR.md`). Se o
+WampServer estiver ligado, abre <http://127.0.0.1/stronggym/frontend/>; senão abre o site online.
