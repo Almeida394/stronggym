@@ -1,0 +1,11 @@
+# StrongGym no Apache (WampServer/XAMPP).
+# Só o site (frontend/) e a API (backend/api/index.php) ficam acessíveis pela web.
+# O "AuthMerging And" mantém as regras do Apache (por exemplo, o "Require local" do WampServer).
+
+Options -Indexes
+DirectoryIndex index.html index.php
+
+AuthMerging And
+# Bloqueia ficheiros e pastas escondidos (.git, .claude...), os testes, o código da app de computador,
+# ficheiros de texto e Markdown (por exemplo PALAVRA-PASSE-DONOS.txt) e ficheiros do Node.
+Require expr "! (%{REQUEST_URI} =~ m#/(\.|tests/|node_modules/|frontend/desktop/|package(-lock)?\.json$)|\.(txt|md|sql|log|ini|bat|ps1)$#i)"

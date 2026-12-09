@@ -1,7 +1,7 @@
 //go:build windows
 
 // StrongGym para computador: abre o site StrongGym numa janela própria (Microsoft Edge WebView2).
-// Se o servidor da StrongGym estiver a correr neste computador (http://127.0.0.1:8000, server.py),
+// Se o backend da StrongGym estiver a correr neste computador (WampServer: Apache + PHP + MySQL),
 // usa-o; caso contrário abre o site online.
 package main
 
@@ -19,12 +19,14 @@ import (
 
 const (
 	onlineURL = "https://almeida394.github.io/stronggym/?app=desktop"
-	localURL  = "http://127.0.0.1:8000/?app=desktop"
+	localURL  = "http://127.0.0.1/stronggym/frontend/?app=desktop"
+	// Responde 200 só com o Apache, o PHP e o MySQL ligados.
+	healthURL = "http://127.0.0.1/stronggym/backend/api/index.php/health"
 )
 
 func localServerRunning() bool {
-	client := http.Client{Timeout: 800 * time.Millisecond}
-	resp, err := client.Get("http://127.0.0.1:8000/config.js")
+	client := http.Client{Timeout: 1500 * time.Millisecond}
+	resp, err := client.Get(healthURL)
 	if err != nil {
 		return false
 	}

@@ -1,8 +1,7 @@
 PALAVRA-PASSE-DONOS.txt
 .claude/
-__pycache__/
-*.pyc
-stronggym.sqlite3*
-*.sqlite3
-*.sqlite3-*
+# Configuração local do backend (palavra-passe do MySQL, etc.)
+backend/config.local.php
+node_modules/
+*.log
 .env
