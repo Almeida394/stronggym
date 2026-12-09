@@ -6,7 +6,12 @@
 window.StrongGymDemo = (() => {
   const key = 'stronggym-online-v2';
   const OWNERS = [['RodrigoAlmeida', 'Rodrigo Almeida'], ['GuilhermeSantos', 'Guilherme Santos']];
-  const OWNER_PASSWORD = '12345';
+  /* Só o hash (PBKDF2-SHA256, 100 000 iterações, formato "sal:hash") fica no código público.
+     A palavra-passe está em PALAVRA-PASSE-DONOS.txt, que não vai para o GitHub.
+     Para a mudar, corre na consola do navegador (no site, com sessão terminada):
+       await (async p=>{const s=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveBits']);const b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(s),iterations:100000},k,256);return s+':'+[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');})('NOVA-PALAVRA-PASSE')
+     e cola aqui o resultado. Nota: o login dos donos precisa de HTTPS ou localhost (crypto.subtle). */
+  const OWNER_PASSWORD_HASH = '0b7d054547275cc9d3a9b80b8becbf79:a07caf7ca747d75da411c99033a19cbd056d516b2c2cf4856cedf2761961b56a';
   const OWNER_PLAN = {id: 'owner', name: 'Dono', price: 0, hidden: true, features: ['Acesso total e gratuito', 'Área de membro e de administração', 'My Plan completo (ginásio e casa)', 'Leitor de comida no telemóvel, sem instalar a app']};
   let db = null;
   const today = () => new Date().toLocaleDateString('en-CA');
@@ -48,7 +53,10 @@ window.StrongGymDemo = (() => {
     }
     db.plans = db.plans.filter(p => p.id !== 'owner').concat([OWNER_PLAN]);
     for (const [login, name] of OWNERS) {
-      if (!findUser(login)) db.users.push({id: uid(), username: login, password: await hash(OWNER_PASSWORD),
+      const owner = findUser(login);
+      /* Também substitui a antiga palavra-passe '12345' nos navegadores que já tinham dados guardados. */
+      if (owner) owner.password = OWNER_PASSWORD_HASH;
+      else db.users.push({id: uid(), username: login, password: OWNER_PASSWORD_HASH,
         data: {username: login, name, email: '', phone: '', goal: 'Melhorar a forma física', plan: 'owner', role: 'admin', memberSince: today()}});
     }
     for (const u of db.users) u.data.id = u.id;
