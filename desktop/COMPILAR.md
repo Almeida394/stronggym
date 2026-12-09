@@ -2,11 +2,11 @@
 
 Janela própria do Windows que abre a StrongGym, feita em Go com o WebView2 (o motor do Microsoft Edge, já incluído no Windows 10 e 11).
 
-- Se o servidor da StrongGym estiver ligado neste PC (`Iniciar_StrongGym.bat`, com MySQL), a app abre `http://127.0.0.1:8000` e usa a base de dados MySQL.
+- Se o servidor da StrongGym estiver ligado neste PC (`Iniciar_StrongGym.bat`), a app abre `http://127.0.0.1:8000` e usa a base de dados desse servidor (`stronggym.sqlite3`).
 - Caso contrário, abre o site online `https://almeida394.github.io/stronggym/`.
 - Os dados da janela (sessão, idioma, tema) ficam em `%APPDATA%\StrongGym`.
 
-O site descarrega o ficheiro em `download/stronggym.exe` (no projeto local: `dist/download/stronggym.exe`).
+O site descarrega o ficheiro em `download/stronggym.exe` (também servido pelo `server.py` local).
 
 ## Compilar no computador (opcional)
 
