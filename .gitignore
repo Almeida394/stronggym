@@ -1,2 +1,7 @@
 PALAVRA-PASSE-DONOS.txt
 .claude/
+# Configuração local do backend (palavra-passe do MySQL, etc.)
+backend/config.local.php
+node_modules/
+*.log
+.env

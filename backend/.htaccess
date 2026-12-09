@@ -1,0 +1,5 @@
+# Só a API (backend/api/index.php) fica acessível pela web.
+# O código PHP (src/), a configuração (config.php, config.local.php) e o SQL (database/) não.
+AuthMerging And
+Require expr "%{REQUEST_URI} =~ m#/backend/api/(index\.php(/.*)?)?$#"
+DirectoryIndex index.php
