@@ -7,7 +7,15 @@ const FD={photo:null,photoData:null,result:null,text:''};
 const fdL=(pt,en)=>SG.L(pt,en);
 const fdKey=()=>'stronggym-food-'+(state?.user?.id||'guest');
 function fdLoad(){try{return JSON.parse(localStorage.getItem(fdKey()))||[];}catch(_){return [];}}
-function fdSave(list){try{localStorage.setItem(fdKey(),JSON.stringify(list.slice(0,30)));return true;}catch(_){try{localStorage.setItem(fdKey(),JSON.stringify(list.slice(0,10).map(x=>({...x,photo:null}))));return true;}catch(__){return false;}}}
+/* Devolve true (guardado), 'photos' (guardado, mas sem as fotografias antigas, por falta de espaço) ou false.
+   Sem espaço, nunca apaga refeições: primeiro tira as fotos antigas, depois todas as fotos. */
+function fdSave(list){
+  const key=fdKey(),all=list.slice(0,30),put=v=>{localStorage.setItem(key,JSON.stringify(v));};
+  try{put(all);return true;}catch(_){}
+  try{put(all.map((x,i)=>i===0?x:{...x,photo:null}));return 'photos';}catch(_){}
+  try{put(all.map(x=>({...x,photo:null})));return 'photos';}catch(_){}
+  return false;
+}
 const fdNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[-‐–]/g,' ').replace(/\s+/g,' ').trim();
 const fdFmt=(n,d=1)=>new Intl.NumberFormat(SG.locale(),{maximumFractionDigits:d}).format(n);
 
@@ -168,7 +176,7 @@ function fdParseLine(line){
   }
   if(qty===null){qty=1;unitG=f.u||100;}
   const grams=Math.round(qty*unitG*10)/10;
-  return {line,food:f,grams,guessed:!/\d|um|uma|dois|duas|tres|meio|meia|half|one|two/.test(norm)};
+  return {line,food:f,grams,guessed:!/\d|\b(um|uma|dois|duas|tres|quatro|cinco|seis|meio|meia|half|one|two|three|four|five|six)\b/.test(norm)};
 }
 function fdAnalyse(text){
   const items=fdSplit(text).map(fdParseLine);
@@ -255,8 +263,8 @@ async function fdHandleAction(action,el){
     case 'fd-new':FD.photo=null;FD.result=null;FD.text='';render();window.scrollTo({top:0,behavior:'smooth'});return;
     case 'fd-delete':fdSave(fdLoad().filter(x=>x.id!==el.dataset.id));render();toast(fdL('Registo apagado.','Entry deleted.'));return;
     case 'fd-save':{if(!FD.result)return;const t=FD.result.total;const names=FD.result.items.filter(i=>i.food).map(i=>SG.L(i.food.pt,i.food.en));const title=names.slice(0,3).join(', ')+(names.length>3?'…':'');
-      const entry={id:crypto.randomUUID(),at:new Date().toISOString(),date:today(),title,text:FD.text,photo:await fdThumb(FD.photo),total:{kcal:t.kcal,protein:t.protein,carbs:t.carbs,fat:t.fat,sugars:t.sugars,salt:t.salt}};
-      const ok=fdSave([entry,...fdLoad()]);FD.photo=null;FD.result=null;FD.text='';render();toast(ok?fdL('Refeição guardada no diário.','Meal saved to your diary.'):fdL('Sem espaço para guardar a refeição neste dispositivo.','No space left to save the meal on this device.'),!ok);return;}
+      const entry={id:sgUid(),at:new Date().toISOString(),date:today(),title,text:FD.text,photo:await fdThumb(FD.photo),total:{kcal:t.kcal,protein:t.protein,carbs:t.carbs,fat:t.fat,sugars:t.sugars,salt:t.salt}};
+      const ok=fdSave([entry,...fdLoad()]);FD.photo=null;FD.result=null;FD.text='';render();toast(ok===true?fdL('Refeição guardada no diário.','Meal saved to your diary.'):ok==='photos'?fdL('Refeição guardada. Para poupar espaço, as fotografias das refeições antigas foram removidas.','Meal saved. To free up space, the photos of older meals were removed.'):fdL('Sem espaço para guardar a refeição neste dispositivo.','No space left to save the meal on this device.'),!ok);return;}
   }
 }
 function fdHandleSubmit(p){

@@ -497,6 +497,8 @@ Object.assign(SG.dict,{
 "Não foi possível iniciar a aplicação.": "The app could not start.",
 "Tentar novamente": "Try again",
 "Não foi possível concluir o pedido.": "The request could not be completed.",
+"O servidor encontrou um erro. Tenta novamente daqui a pouco.": "The server ran into an error. Please try again in a moment.",
+"Resposta inválida do servidor.": "Invalid response from the server.",
 "Guardado com sucesso.": "Saved successfully.",
 "Marca os exercícios concluídos antes de terminares o treino.": "Tick off the completed exercises before finishing your workout.",
 "A data não pode ser futura.": "The date cannot be in the future.",

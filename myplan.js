@@ -28,7 +28,8 @@ const MP_FOCUS={
   glutes:/glute|rabo|nadega|bum\b|booty|butt\b/,
   arms:/braco|bicep|tricep|\barms?\b/,
   abs:/abdomin|abdominais|barriga|six.pack|tanquinho|\babs\b|\bcore\b|belly/,
-  back:/(?<!dor\s(nas|na|de)\s)costas(?!\s*(doi|magoad))|dorsal|\bback\s+(muscles|width)|\blats\b/,
+  /* Sem lookbehind (não funciona no Safari antes do iOS 16.4). "dor nas costas" é tratada como lesão em MP_INJ.back, e o foco nas costas é ignorado nesse caso (ver mpParse). */
+  back:/costas(?!\s*(doi|magoad))|dorsal|\bback\s+(muscles|width)|\blats\b/,
   chest:/peito|peitoral|\bchest\b|\bpecs?\b/,
   shoulders:/ombros(?!\s*(doi|magoad))|deltoide|\bshoulders\b(?!\s+(hurt|pain))/
 };
@@ -74,9 +75,13 @@ function mpParse(text,profile){
   r.goal=r.goals[0]||null;
   if(!r.goal){r.detected=false;r.goal='health';}
   /* dias e duração */
-  const dayRe=/(\d|um|uma|duas|dois|tres|quatro|cinco|seis|two|three|four|five|six)\s*(x|vezes|dias|days|times|treinos|sessoes|sessions)\s*(por|a|na|per|a\s+week|each|every)?\s*(semana|week)?/;
-  if((m=t.match(dayRe))){const n=/\d/.test(m[1])?+m[1]:MP_WORDNUM[m[1]];if(n)r.days=Math.min(6,Math.max(2,n));}
-  else if(/todos\s+os\s+dias|every\s*day|daily|diariamente/.test(t))r.days=6;
+  const dayRe=/\b(\d|um|uma|duas|dois|tres|quatro|cinco|seis|two|three|four|five|six)\s*(x|vezes|dias|days|times|treinos|sessoes|sessions)\b\s*(por|a|na|per|each|every)?\s*(semana|week)?/g;
+  for(const dm of t.matchAll(dayRe)){
+    /* "em 14 dias" / "in 10 days" é um prazo, não a frequência de treino */
+    if(/^(dias|days)$/.test(dm[2])&&!dm[4]&&/\b(em|in|within|durante|for|daqui\s+a)\s*$/.test(t.slice(0,dm.index)))continue;
+    const n=/\d/.test(dm[1])?+dm[1]:MP_WORDNUM[dm[1]];if(n){r.days=Math.min(6,Math.max(2,n));break;}
+  }
+  if(!r.days&&/todos\s+os\s+dias|every\s*day|daily|diariamente/.test(t))r.days=6;
   if((m=t.match(/(\d{2,3})\s*(min|minutos|minutes|mins)\b/)))r.minutes=+m[1];
   else if(/meia\s+hora|half\s+(an\s+)?hour/.test(t))r.minutes=30;
   else if(/(uma|1)\s*(hora|h\b)|an\s+hour|1\s*hour/.test(t))r.minutes=60;
