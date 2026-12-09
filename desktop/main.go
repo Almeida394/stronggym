@@ -1,7 +1,7 @@
 //go:build windows
 
 // StrongGym para computador: abre o site StrongGym numa janela própria (Microsoft Edge WebView2).
-// Se o servidor da StrongGym estiver a correr neste computador (http://127.0.0.1:8000, com MySQL),
+// Se o servidor da StrongGym estiver a correr neste computador (http://127.0.0.1:8000, server.py),
 // usa-o; caso contrário abre o site online.
 package main
 

@@ -471,7 +471,7 @@ Object.assign(SG.dict,{
 "O nome de utilizador só pode ter letras, números, pontos, hífens e underscores (sem espaços).": "The username can only have letters, numbers, dots, hyphens and underscores (no spaces).",
 "Inicia sessão para continuar.": "Log in to continue.",
 "Este plano não está disponível.": "This plan is not available.",
-"A base de dados MySQL não está a responder. Confirma no XAMPP que o MySQL está ligado.": "The MySQL database is not responding. Check in XAMPP that MySQL is running.",
+
 "Área de membro": "Member area",
 "Dono · acesso total": "Owner · full access",
 "Dono · administrador": "Owner · admin",
@@ -553,6 +553,8 @@ Object.assign(SG.dict,{
 "Lugar reservado. Vemo-nos na aula!": "Spot booked. See you in class!",
 "Pedido enviado. A equipa irá responder aqui.": "Request sent. The team will reply here.",
 "Plano atualizado em demonstração. Não foi efetuada qualquer cobrança.": "Plan updated in demo mode. No charge was made.",
+"Plano atualizado. Não foi efetuada qualquer cobrança.": "Plan updated. No charge was made.",
+"Foram criadas demasiadas contas a partir deste dispositivo. Tenta novamente mais tarde.": "Too many accounts were created from this device. Try again later.",
 "Reserva cancelada.": "Booking cancelled.",
 "Treino concluído. Ganhaste 50 pontos!": "Workout complete. You earned 50 points!",
 "A capacidade deve ser de 1 a 200 pessoas.": "Capacity must be between 1 and 200 people.",
