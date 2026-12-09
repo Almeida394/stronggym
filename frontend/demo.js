@@ -1,8 +1,8 @@
 /* Versão online (GitHub Pages) da StrongGym.
-   Como o GitHub Pages não corre o servidor Python, esta versão imita a mesma API (/api/login,
-   /api/register, /api/logout, /api/state, /api/action) e guarda os dados neste navegador.
+   Como o GitHub Pages não corre PHP nem MySQL, esta versão imita a mesma API do backend
+   (login, register, logout, state, action) e guarda os dados neste navegador.
    A base de dados começa a zero, apenas com os dois donos/administradores.
-   O servidor Python (server.py, com SQLite) serve config.js com DEMO=false e não usa este ficheiro. */
+   Com o backend (../backend, PHP + MySQL no WampServer) o config.js desliga este modo e o site usa a API. */
 window.StrongGymDemo = (() => {
   const key = 'stronggym-online-v2';
   const OWNERS = [['RodrigoAlmeida', 'Rodrigo Almeida'], ['GuilhermeSantos', 'Guilherme Santos']];

@@ -554,6 +554,8 @@ Object.assign(SG.dict,{
 "Pedido enviado. A equipa irá responder aqui.": "Request sent. The team will reply here.",
 "Plano atualizado em demonstração. Não foi efetuada qualquer cobrança.": "Plan updated in demo mode. No charge was made.",
 "Plano atualizado. Não foi efetuada qualquer cobrança.": "Plan updated. No charge was made.",
+"A base de dados MySQL não está a responder. Confirma no WampServer que o MySQL está ligado.": "The MySQL database is not responding. Check in WampServer that MySQL is running.",
+"O servidor está ocupado. Tenta novamente.": "The server is busy. Try again.",
 "Foram criadas demasiadas contas a partir deste dispositivo. Tenta novamente mais tarde.": "Too many accounts were created from this device. Try again later.",
 "Reserva cancelada.": "Booking cancelled.",
 "Treino concluído. Ganhaste 50 pontos!": "Workout complete. You earned 50 points!",
