@@ -77,7 +77,7 @@ if (want('backend') || want('e2e')) {
     const fixture = path.join('tests', 'backend', 'fixture.php');
     spawnSync(php, [fixture, 'drop'], { cwd: root, env: { ...process.env, ...dbEnv }, stdio: 'inherit' });
     const port = await freePort();
-    const server = spawn(php, ['-S', `127.0.0.1:${port}`, '-t', root], { cwd: root, env: { ...process.env, ...dbEnv }, stdio: 'ignore' });
+    const server = spawn(php, ['-d', 'display_errors=1', '-S', `127.0.0.1:${port}`, '-t', root], { cwd: root, env: { ...process.env, ...dbEnv }, stdio: 'ignore' });
     const base = `http://127.0.0.1:${port}`;
     try {
       const health = await waitFor(`${base}/backend/api/index.php/health`);

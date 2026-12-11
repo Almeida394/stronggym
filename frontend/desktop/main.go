@@ -25,7 +25,8 @@ const (
 )
 
 func localServerRunning() bool {
-	client := http.Client{Timeout: 1500 * time.Millisecond}
+	// O primeiro pedido cria a base de dados, por isso precisa de alguns segundos.
+	client := http.Client{Timeout: 6 * time.Second}
 	resp, err := client.Get(healthURL)
 	if err != nil {
 		return false

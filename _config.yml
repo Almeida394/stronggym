@@ -4,4 +4,5 @@ exclude:
   - tests
   - frontend/desktop
   - package.json
+  - Iniciar_StrongGym.bat
   - README.md
