@@ -1,4 +1,4 @@
-/* Versão online (GitHub Pages) da StrongGym.
+/* Versão online (GitHub Pages) da Strongym.
    Como o GitHub Pages não corre PHP nem MySQL, esta versão imita a mesma API do backend
    (login, register, logout, state, action) e guarda os dados neste navegador.
    A base de dados começa a zero, apenas com os dois donos/administradores.
@@ -96,7 +96,7 @@ window.StrongGymDemo = (() => {
     const me = currentUser(), u = copy(me.data), id = me.id;
     const visits = db.visits.filter(v => v.userId === id).sort((a, b) => b.entered.localeCompare(a.entered)).map(v => ({id: v.id, date: v.entered.slice(0, 10), entered: v.entered, exited: v.exited}));
     const completed = db.completions.filter(c => c.userId === id).map(c => c.day).sort();
-    const workout = copy(db.workouts[id] || {id: 'starter', title: 'Treino de adaptação', subtitle: 'Plano inicial · corpo inteiro', trainer: 'Equipa StrongGym', exercises: [{name: 'Agachamento', sets: 3, reps: '12', rest: '60 s'}, {name: 'Remada', sets: 3, reps: '12', rest: '60 s'}, {name: 'Prancha', sets: 3, reps: '30 s', rest: '45 s'}]});
+    const workout = copy(db.workouts[id] || {id: 'starter', title: 'Treino de adaptação', subtitle: 'Plano inicial · corpo inteiro', trainer: 'Equipa Strongym', exercises: [{name: 'Agachamento', sets: 3, reps: '12', rest: '60 s'}, {name: 'Remada', sets: 3, reps: '12', rest: '60 s'}, {name: 'Prancha', sets: 3, reps: '30 s', rest: '45 s'}]});
     workout.completedDates = completed;
     const visitDays = new Set(visits.map(v => v.date)), active = new Set([...visitDays, ...completed]);
     const start = new Date(today() + 'T12:00:00'); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
@@ -153,7 +153,7 @@ window.StrongGymDemo = (() => {
         const activeVisit = db.visits.find(v => v.userId === id && !v.exited);
         if (activeVisit) { activeVisit.exited = nowIso(); return 'Check-out registado. Até ao próximo treino!'; }
         need(db.visits.filter(v => !v.exited).length < db.capacity, 'Lotação máxima atingida. Aguarda uma vaga.', 409);
-        db.visits.push({id: uid(), userId: id, entered: nowIso(), exited: null}); awardChallenges(id); return 'Check-in registado. Bem-vindo à StrongGym!';
+        db.visits.push({id: uid(), userId: id, entered: nowIso(), exited: null}); awardChallenges(id); return 'Check-in registado. Bem-vindo à Strongym!';
       }
       case 'workout.complete': need(!db.completions.some(c => c.userId === id && c.day === today()), 'O treino de hoje já foi concluído.', 409); db.completions.push({userId: id, day: today()}); awardChallenges(id); return 'Treino concluído. Ganhaste 50 pontos!';
       case 'progress.add': {

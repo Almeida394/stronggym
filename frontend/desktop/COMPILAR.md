@@ -1,10 +1,10 @@
 # App para computador (stronggym.exe)
 
-Janela própria do Windows que abre a StrongGym, feita em Go com o WebView2 (o motor do Microsoft Edge, já incluído no Windows 10 e 11).
+Janela própria do Windows que abre a Strongym, feita em Go com o WebView2 (o motor do Microsoft Edge, já incluído no Windows 10 e 11).
 
-- Se o backend da StrongGym estiver ligado neste PC (WampServer com o projeto em `C:\wamp64\www\stronggym`), a app abre `http://127.0.0.1/stronggym/frontend/` e usa a base de dados MySQL `stronggym`.
+- Se o backend da Strongym estiver ligado neste PC (WampServer com o projeto em `C:\wamp64\www\stronggym`), a app abre `http://127.0.0.1/stronggym/frontend/` e usa a base de dados MySQL `stronggym`.
 - Caso contrário, abre o site online `https://almeida394.github.io/stronggym/`.
-- Os dados da janela (sessão, idioma, tema) ficam em `%APPDATA%\StrongGym`.
+- Os dados da janela (sessão, idioma, tema) ficam em `%APPDATA%\Strongym`.
 
 O site descarrega o ficheiro em `frontend/download/stronggym.exe`. Depois de compilar, copia o `stronggym.exe` para essa pasta.
 

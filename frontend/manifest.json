@@ -1,6 +1,6 @@
 {
-  "name": "StrongGym",
-  "short_name": "StrongGym",
+  "name": "Strongym",
+  "short_name": "Strongym",
   "description": "O teu treino, a tua evolução e o teu ginásio num só lugar.",
   "id": "./",
   "start_url": "./#dashboard",

@@ -67,7 +67,7 @@ test('os donos têm a mesma palavra-passe no site online e no backend', () => {
 });
 
 test('todas as mensagens fixas do backend têm tradução em inglês', () => {
-  const php = read('backend/src/StrongGym.php') + read('backend/src/helpers.php') + read('backend/api/index.php');
+  const php = read('backend/src/StrongGym.php') + read('backend/src/FoodScanner.php') + read('backend/src/helpers.php') + read('backend/api/index.php');
   const en = read('frontend/i18n-en.js');
   // Frases para o utilizador: começam por maiúscula e acabam em ponto (as do tipo "X: indique entre N e M caracteres." têm uma regra própria).
   const messages = new Set([...php.matchAll(/'([A-ZÀ-Ú][^'$]{6,}[.!])'/g)].map(m => m[1]).filter(m => !/: indique entre \d+ e \d+ caracteres\.$/.test(m)));
