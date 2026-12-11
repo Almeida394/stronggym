@@ -1,6 +1,6 @@
 <?php
 /*
- * StrongGym — ponto de entrada da API (o único ficheiro PHP acessível pela web).
+ * Strongym — ponto de entrada da API (o único ficheiro PHP acessível pela web).
  * O frontend chama, por exemplo:
  *   POST ../backend/api/index.php/login     {"username": "...", "password": "..."}
  *   GET  ../backend/api/index.php/state
@@ -24,6 +24,7 @@ if (PHP_VERSION_ID < 80100) {
 require __DIR__ . '/../src/helpers.php';
 require __DIR__ . '/../src/Database.php';
 require __DIR__ . '/../src/StrongGym.php';
+require __DIR__ . '/../src/FoodScanner.php';
 $config = require __DIR__ . '/../config.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -82,7 +83,7 @@ try {
     try {
         $db = Database::connect($config);
     } catch (PDOException $error) {
-        error_log('StrongGym: sem ligação ao MySQL: ' . $error->getMessage());
+        error_log('Strongym: sem ligação ao MySQL: ' . $error->getMessage());
         respond(503, ['error' => 'A base de dados MySQL não está a responder. Confirma no WampServer que o MySQL está ligado.', 'code' => 'database_unavailable']);
     }
     if ($method === 'GET' && $route === 'health') {
@@ -92,6 +93,10 @@ try {
     $cookiePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/') ?: '/';
     $app = new StrongGym($db, $config, $cookiePath);
     $token = $_COOKIE['stronggym_session'] ?? null;
+    if ($method === 'POST' && $route === 'food-scan') {
+        [$status, $body] = $app->foodScan($data, is_string($token) ? $token : null, (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+        respond($status, $body);
+    }
     [$status, $body, $cookie] = $app->handle($method, $route, $data, is_string($token) ? $token : null,
         (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''), (string) ($_SERVER['REMOTE_ADDR'] ?? 'local'));
     respond($status, $body, $cookie);
@@ -102,6 +107,6 @@ try {
     }
     respond($error->status, $body);
 } catch (Throwable $error) {
-    error_log('StrongGym: ' . $error);
+    error_log('Strongym: ' . $error);
     respond(500, ['error' => 'Erro interno. Tenta novamente.']);
 }

@@ -1,4 +1,4 @@
-/* StrongGym — idioma (PT/EN) e tema (escuro/claro).
+/* Strongym — idioma (PT/EN) e tema (escuro/claro).
    A interface é escrita em português; em inglês, cada texto apresentado é traduzido
    através do dicionário (i18n-en.js) e dos padrões dinâmicos abaixo. */
 (function(){

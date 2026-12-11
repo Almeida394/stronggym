@@ -1,4 +1,4 @@
-# StrongGym no Apache (WampServer/XAMPP).
+# Strongym no Apache (WampServer/XAMPP).
 # Só o site (frontend/) e a API (backend/api/index.php) ficam acessíveis pela web.
 # O "AuthMerging And" mantém as regras do Apache (por exemplo, o "Require local" do WampServer).
 
