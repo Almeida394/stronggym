@@ -1,6 +1,6 @@
 # Strongym
 
-Strongym — PAP: app de ginásio (My Plan, leitor de comida, aulas, check-in, desafios, área de administração, PT/EN, modo claro/escuro).
+Strongym — PAP: app de treino (My Plan com treino e alimentação, leitor de comida, evolução, desafios, área de administração, PT/EN, modo claro/escuro).
 
 - **Site online:** <https://almeida394.github.io/stronggym/> (funciona sem servidor; os dados ficam no navegador)
 - **No computador:** duplo clique em `Iniciar_StrongGym.bat` (liga o WampServer e abre <http://localhost/stronggym/>)
@@ -15,7 +15,9 @@ stronggym/
 │   ├── index.html            Página única: carrega os scripts abaixo
 │   ├── config.js             Liga o frontend ao backend (ver "Ligação" mais abaixo)
 │   ├── app.js                Aplicação principal: páginas, navegação e pedidos à API
-│   ├── myplan.js · food.js   My Plan e leitor de comida (food-ai.json: reconhecimento pela foto)
+│   ├── myplan.js             My Plan: interpreta o objetivo e cria o plano de treino
+│   ├── myplan-food.js        My Plan: pratos, porções, dietas e alergias
+│   ├── food.js               Leitor de comida (food-ai.json: reconhecimento pela foto)
 │   ├── demo.js               Modo online: imita a API no navegador (GitHub Pages)
 │   ├── i18n.js · i18n-en.js  Tradução para inglês
 │   ├── styles.css · icons/   Aspeto do site
@@ -114,7 +116,7 @@ npm test
 |---|---|
 | `npm run test:frontend` | Ficheiros do site e da PWA, `config.js`, ligação ao backend, modo online (`demo.js`) e My Plan |
 | `npm run test:backend` | API PHP + MySQL: contas, sessões, segurança, aulas, check-in, desafios, administração |
-| `npm run test:e2e` | O site no Edge/Chrome (sem janela): registo, login, check-in, inglês, telemóvel, modo app, administração |
+| `npm run test:e2e` | O site no Edge/Chrome (sem janela): registo, login, treino, My Plan, inglês, telemóvel, modo app, administração |
 | `npm run test:apache` | A instalação no WampServer: o site abre e os ficheiros privados estão protegidos |
 
 Os testes do backend e do navegador usam uma base de dados à parte (`stronggym_test`), criada e apagada pelos

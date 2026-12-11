@@ -1,6 +1,6 @@
 /*
  * Testes de ponta a ponta: o site no navegador (Edge/Chrome sem janela) ligado ao backend PHP + MySQL.
- * Simula o que um membro faz: entrar, registar-se, fazer check-in, mudar de idioma, usar no telemóvel e sair.
+ * Simula o que um membro faz: entrar, registar-se, concluir um treino, criar o My Plan, mudar de idioma, usar no telemóvel e sair.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,20 +59,50 @@ test('login com um utilizador que não existe mostra o erro e o atalho para regi
   assert.ok(await page.eval(`[...document.querySelectorAll('button')].some(b => b.innerText.includes('Registar conta') && b.closest('form'))`));
 });
 
-test('registo pelo formulário, check-in e check-out ficam guardados no MySQL', async () => {
+test('registo pelo formulário e treino concluído ficam guardados no MySQL', async () => {
   const name = uniqueName('site');
   await register(name);
   await dismissInstallPrompt();
-  await page.click('Fazer check-in');
-  await page.waitFor(`location.hash === '#checkin'`, 'a página de check-in');
-  await page.click('#main button[data-action="toggle-checkin"]');
-  await page.waitText('Check-in registado. Bem-vindo à Strongym!');
-  await page.waitText(`Bom treino, ${name}!`);
+  assert.equal(await page.eval(`document.querySelectorAll('[data-route="classes"], [data-route="checkin"]').length`), 0, 'sem aulas nem check-in');
+  await page.click('Vamos treinar');
+  await page.waitFor(`location.hash === '#workout'`, 'a página do treino');
+  await completeWorkout();
+  await page.waitText('Treino de hoje concluído');
   // Recarregar a página: a sessão (cookie) e os dados vêm do servidor.
   await page.reload();
-  await page.waitText(`Bom treino, ${name}!`);
-  await page.click('Registar saída');
-  await page.waitText('Check-out registado. Até ao próximo treino!');
+  await page.waitText('Treino de hoje concluído');
+});
+
+async function completeWorkout() {
+  await page.waitFor(`document.querySelector('[data-exercise]')`, 'os exercícios');
+  const total = await page.eval(`document.querySelectorAll('[data-exercise]').length`);
+  for (let i = 0; i < total; i++) await page.click(`[data-exercise="${i}"]`);
+  await page.click('[data-action="finish-workout"]');
+}
+
+test('My Plan: dados, local e objetivo criam treino e 3 opções por refeição', async () => {
+  const name = uniqueName('plano');
+  await register(name);
+  await dismissInstallPrompt();
+  await page.goto(SITE + '#my_plan');
+  await page.waitText('Vamos conhecer-te');
+  await page.fill('height', '178');
+  await page.fill('weight', '75');
+  await page.fill('age', '24');
+  await page.submit('form[data-form="myplan.data"]');
+  await page.waitText('Onde vais treinar?');
+  await page.submit('form[data-form="myplan.place"]');
+  await page.waitText('Qual é o teu objetivo?');
+  await page.fill('goal', 'quero ganhar massa muscular, 4 dias por semana');
+  await page.submit('form[data-form="myplan.goal"]');
+  await page.waitText('O teu plano está pronto');
+  const options = await page.eval(`[...document.querySelectorAll('.mp-meal')].map(m => m.querySelectorAll('.mp-option').length)`);
+  assert.ok(options.length >= 4 && options.every(n => n === 3), JSON.stringify(options));
+  const first = await page.eval(`document.querySelector('.mp-meal .mp-option h4').textContent`);
+  await page.click('[data-action="mp-more-food"]');
+  await page.waitFor(`document.querySelector('.mp-meal .mp-option h4').textContent !== ${JSON.stringify(first)}`, 'outras opções');
+  await page.goto(SITE + '#dashboard');
+  await page.waitText('Ver o My Plan');
 });
 
 test('palavra-passe errada e depois certa', async () => {
@@ -95,12 +125,14 @@ test('mudar para inglês traduz a interface e as mensagens do servidor', async (
   await register(name);
   await dismissInstallPrompt();
   await page.click('button[data-action="toggle-lang"]');
-  await page.waitText('Check in');
-  await page.goto(SITE + '#checkin');
-  await page.click('#main button[data-action="toggle-checkin"]');
-  await page.waitText('Checked in. Welcome to Strongym!');
+  await page.waitText('Workouts this week');
+  await page.goto(SITE + '#workout');
+  await completeWorkout();
+  await page.waitText("Today's workout done");
+  await page.goto(SITE + '#account');
+  await page.waitText('Everything in Monthly');
   await page.click('button[data-action="toggle-lang"]');
-  await page.waitText('Registar saída');
+  await page.waitText('Tudo do plano Mensal');
 });
 
 test('no telemóvel aparece a barra de navegação inferior', async () => {
@@ -111,8 +143,8 @@ test('no telemóvel aparece a barra de navegação inferior', async () => {
     await dismissInstallPrompt();
     const visible = await page.eval(`(() => { const nav = document.querySelector('.bottom-nav'); return !!nav && getComputedStyle(nav).display !== 'none' && nav.getBoundingClientRect().bottom <= innerHeight + 1; })()`);
     assert.ok(visible, 'barra inferior visível');
-    await page.click('.bottom-nav [data-route="classes"]');
-    await page.waitFor(`location.hash === '#classes'`, 'a página das aulas');
+    await page.click('.bottom-nav [data-route="workout"]');
+    await page.waitFor(`location.hash === '#workout'`, 'a página do treino');
   } finally {
     await page.send('Emulation.clearDeviceMetricsOverride');
   }

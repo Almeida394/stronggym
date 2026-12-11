@@ -73,3 +73,19 @@ test('regras iguais às do backend: plano oculto, admin, treino diário e erro s
   assert.deepEqual(plain(s.progress), []);
   assert.equal(s.user.plan, 'essential');
 });
+
+test('quem já tinha dados guardados recebe as assinaturas e os desafios novos, sem perder a conta', async () => {
+  const storage = memoryStorage();
+  await loadDemo(storage).demo.request('/api/register', { username: 'antigo', password: 'segura1' });
+  const old = JSON.parse(storage.getItem('stronggym-online-v2'));
+  delete old.catalog;
+  old.plans.find(p => p.id === 'premium').features = ['Todas as aulas de grupo'];
+  old.challenges.find(c => c.id === 'ch1').unit = 'visitas';
+  storage.setItem('stronggym-online-v2', JSON.stringify(old));
+  const s = await loadDemo(storage).demo.request('/api/state');
+  assert.equal(s.user.username, 'antigo');
+  assert.equal(s.plans.find(p => p.id === 'premium').features.includes('Todas as aulas de grupo'), false);
+  assert.equal(s.challenges.find(c => c.id === 'ch1').unit, 'treinos');
+  const text = JSON.stringify(s.plans);
+  for (const gym of ['aulas', 'Check-in', 'Acesso livre ao ginásio']) assert.equal(text.includes(gym), false, gym);
+});
