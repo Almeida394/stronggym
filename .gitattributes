@@ -1,0 +1,2 @@
+# Os ficheiros .bat precisam de fins de linha do Windows, mesmo quando se descarrega o ZIP.
+*.bat text eol=crlf

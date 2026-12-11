@@ -53,6 +53,13 @@ function text(mixed $value, string $label, int $min = 1, int $max = 500): string
     return $value;
 }
 
+/** Um identificador ou valor curto: texto ou número. Listas, objetos e true/false são recusados. */
+function scalar_text(mixed $value): string
+{
+    need(is_string($value) || is_int($value) || is_float($value), 'Pedido inválido.');
+    return (string) $value;
+}
+
 function username(mixed $value): string
 {
     $name = is_string($value) ? trim($value) : '';
