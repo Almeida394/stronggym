@@ -36,7 +36,7 @@ async function portuguese() {
 }
 
 async function dismissInstallPrompt() {
-  if ((await page.text()).includes('Instalar a app StrongGym')) await page.click('Agora não');
+  if ((await page.text()).includes('Instalar a app Strongym')) await page.click('Agora não');
 }
 
 test('a raiz do projeto abre o site (frontend/)', async () => {
@@ -66,7 +66,7 @@ test('registo pelo formulário, check-in e check-out ficam guardados no MySQL', 
   await page.click('Fazer check-in');
   await page.waitFor(`location.hash === '#checkin'`, 'a página de check-in');
   await page.click('#main button[data-action="toggle-checkin"]');
-  await page.waitText('Check-in registado. Bem-vindo à StrongGym!');
+  await page.waitText('Check-in registado. Bem-vindo à Strongym!');
   await page.waitText(`Bom treino, ${name}!`);
   // Recarregar a página: a sessão (cookie) e os dados vêm do servidor.
   await page.reload();
@@ -98,7 +98,7 @@ test('mudar para inglês traduz a interface e as mensagens do servidor', async (
   await page.waitText('Check in');
   await page.goto(SITE + '#checkin');
   await page.click('#main button[data-action="toggle-checkin"]');
-  await page.waitText('Checked in. Welcome to StrongGym!');
+  await page.waitText('Checked in. Welcome to Strongym!');
   await page.click('button[data-action="toggle-lang"]');
   await page.waitText('Registar saída');
 });
@@ -132,7 +132,7 @@ test('app de computador (?app=desktop): não sugere instalar a app', async () =>
   await page.submit('form.login-form');
   await page.waitText(`Olá, ${name}.`);
   await new Promise(r => setTimeout(r, 800));
-  assert.equal((await page.text()).includes('Instalar a app StrongGym'), false);
+  assert.equal((await page.text()).includes('Instalar a app Strongym'), false);
   assert.equal(await page.eval(`sessionStorage.getItem('stronggym-desktop')`), '1');
 });
 

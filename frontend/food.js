@@ -1,9 +1,12 @@
-/* StrongGym — Leitor de comida (apenas na app instalada no telemóvel)
-   Tiras uma foto da refeição, indicas os ingredientes e as quantidades e a app calcula
-   calorias, proteína, hidratos, açúcares, gordura, gordura saturada, fibra e sal.
-   Os valores vêm de uma tabela nutricional local (valores médios por 100 g). */
+/* Strongym — Leitor de comida (apenas na app instalada no telemóvel)
+   Tiras uma foto da refeição e a app reconhece os alimentos e estima as quantidades (Claude, ver food-ai.json);
+   depois calcula calorias, proteína, hidratos, açúcares, gordura, gordura saturada, fibra e sal.
+   Podes corrigir a lista ou, sem reconhecimento automático, escrever os ingredientes e as quantidades.
+   Alimentos escritos à mão usam uma tabela nutricional local (valores médios por 100 g). */
 'use strict';
-const FD={photo:null,photoData:null,result:null,text:''};
+/* ai: resultado do reconhecimento ({dish, confidence, notes}); extra: alimentos reconhecidos pela IA,
+   usados nas contas como os da tabela local; aiStatus: null | 'loading' | 'error' | 'done'. */
+const FD={photo:null,aiImage:null,result:null,text:'',ai:null,extra:[],aiStatus:null,aiError:''};
 const fdL=(pt,en)=>SG.L(pt,en);
 const fdKey=()=>'stronggym-food-'+(state?.user?.id||'guest');
 function fdLoad(){try{return JSON.parse(localStorage.getItem(fdKey()))||[];}catch(_){return [];}}
@@ -148,7 +151,7 @@ const FD_WORDNUM={um:1,uma:1,a:1,an:1,one:1,dois:2,duas:2,two:2,tres:3,three:3,q
 function fdSplit(text){
   return String(text).split(/\n|;|,(?!\d)|\s\+\s|\s(?:e|and|com|with|mais)\s(?=(?:\d|um|uma|dois|duas|tres|meio|meia|a|an|one|two|half|[a-z]))/i).map(s=>s.trim()).filter(Boolean);
 }
-function fdFind(norm){let best=null;for(const f of FD_FOODS){const m=norm.match(f.re);if(m&&(!best||m[2].length>best.len))best={food:f,len:m[2].length,idx:m.index};}return best;}
+function fdFind(norm){let best=null;for(const f of [...FD.extra,...FD_FOODS]){const m=norm.match(f.re);if(m&&(!best||m[2].length>best.len))best={food:f,len:m[2].length,idx:m.index};}return best;}
 function fdParseLine(line){
   const norm=fdNorm(line).replace(/(\d),(\d)/g,'$1.$2');
   const hit=fdFind(norm);
@@ -188,6 +191,75 @@ function fdAnalyse(text){
   return {items,total,known:items.filter(i=>i.food).length,unknown:items.filter(i=>!i.food)};
 }
 
+/* ---------- Reconhecimento automático pela fotografia ----------
+   Com o servidor (WampServer), a fotografia vai para backend/api/index.php/food-scan, que tem a chave da API.
+   No site online não há servidor: um administrador pode guardar uma chave da API neste dispositivo e o pedido
+   segue diretamente do navegador para a Anthropic. O modelo, as instruções e o formato estão em food-ai.json. */
+const FD_AI_KEY='stronggym-ai-key';
+const fdDemo=()=>typeof window!=='undefined'&&window.STRONGGYM_DEMO===true;
+function fdAiKey(){try{return localStorage.getItem(FD_AI_KEY)||'';}catch(_){return '';}}
+function fdAiOn(){return fdDemo()?!!fdAiKey():!!(typeof state!=='undefined'&&state&&state.foodAi);}
+/* Nomes que o leitor de ingredientes consegue voltar a ler: sem números nem separadores ("e", "com", vírgulas). */
+function fdAiName(s){return String(s||'').replace(/[\d,;:+\n\r()[\]{}*|\\"<>]/g,' ').replace(/\s+/g,' ').replace(/ (com) /gi,' c/ ').replace(/ (with) /gi,' w/ ').replace(/ (e|and|mais) /gi,' & ').trim().slice(0,60);}
+/* Recebe a resposta do reconhecimento e prepara a lista de ingredientes (FD.text) e os alimentos da IA (FD.extra). */
+function fdAiApply(out){
+  const num=(v,max)=>Math.max(0,Math.min(max,Number(v)||0));
+  FD.ai={dish:String(out?.dish||'').replace(/\s+/g,' ').trim().slice(0,80),confidence:['high','medium','low'].includes(out?.confidence)?out.confidence:'medium',notes:String(out?.notes||'').trim().slice(0,300)};
+  const merged=new Map();
+  for(const it of (Array.isArray(out?.items)?out.items:[]).slice(0,15)){
+    const name=fdAiName(it?.name),key=fdNorm(name),grams=Math.round(num(it?.grams,3000));
+    if(key.length<2||!grams)continue;
+    if(merged.has(key)){merged.get(key).u+=grams;continue;}
+    merged.set(key,{pt:name,en:name,ai:true,u:grams,n:[num(it.kcal,900),num(it.protein,100),num(it.carbs,100),num(it.sugars,100),num(it.fat,100),num(it.saturated,100),num(it.fibre,100),num(it.sodium_mg,40000)],
+      /* Aceita também o plural de cada palavra ("ovo estrelado" → "2 ovos estrelados"). */
+      re:new RegExp('(^|[^a-z])('+key.split(' ').map(w=>w.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&')+(/[a-z]$/.test(w)?'(?:e?s)?':'')).join(' ')+')(?![a-z])')});
+  }
+  FD.extra=[...merged.values()];
+  if(!out?.is_food||!FD.extra.length){FD.extra=[];return false;}
+  FD.text=FD.extra.map(f=>`${f.u} g ${f.pt}`).join('\n');
+  return true;
+}
+/* Lê a resposta da API da Anthropic (Messages) e devolve o JSON pedido em food-ai.json. */
+function fdAiParse(data){
+  if(data?.stop_reason==='refusal')throw new Error(fdL('Não foi possível analisar esta fotografia. Escreve os ingredientes.','This photo could not be analysed. Please type the ingredients.'));
+  if(data?.stop_reason==='max_tokens')throw new Error(fdL('A análise ficou incompleta. Tenta novamente.','The analysis was cut short. Please try again.'));
+  const text=(data?.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
+  try{return JSON.parse(text);}catch(_){throw new Error(fdL('A resposta do reconhecimento não veio no formato esperado. Tenta novamente.','The recognition reply was not in the expected format. Please try again.'));}
+}
+let fdSpec=null;
+async function fdAiSpec(){if(!fdSpec){const r=await fetch('./food-ai.json',{cache:'no-cache'});if(!r.ok)throw new Error(fdL('Não foi possível carregar o reconhecimento automático.','Could not load automatic recognition.'));fdSpec=await r.json();}return fdSpec;}
+/* Site online (sem servidor): pedido direto do navegador, com a chave guardada neste dispositivo. */
+async function fdAiDirect({image,lang,hint}){
+  const spec=await fdAiSpec(),m=/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(image);
+  if(!m)throw new Error(fdL('Fotografia inválida.','Invalid photo.'));
+  const body={model:spec.model,max_tokens:spec.max_tokens,system:spec.system,
+    output_config:{effort:spec.effort,format:{type:'json_schema',schema:spec.schema}},fallbacks:'default',
+    messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:m[1],data:m[2]}},{type:'text',text:spec.instructions[lang]+(hint?'\n\n'+spec.hint_label[lang]+hint:'')}]}]};
+  let res;
+  try{res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':fdAiKey(),'anthropic-version':'2026-10-21','anthropic-beta':'server-side-fallback-2026-07-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify(body)});}
+  catch(_){throw new Error(fdL('Sem ligação ao serviço de reconhecimento. Verifica a internet.','No connection to the recognition service. Check your internet.'));}
+  const data=await res.json().catch(()=>null);
+  if(res.status===401||res.status===403)throw new Error(fdL('A chave da API guardada neste dispositivo não é válida.','The API key saved on this device is not valid.'));
+  if(res.status===429||res.status===529)throw new Error(fdL('O serviço de reconhecimento está ocupado. Tenta daqui a um minuto.','The recognition service is busy. Try again in a minute.'));
+  if(!res.ok||!data)throw new Error(fdL('O serviço de reconhecimento não respondeu. Tenta novamente.','The recognition service did not respond. Please try again.'));
+  return fdAiParse(data);
+}
+/* Envia a fotografia, preenche a lista de ingredientes e mostra logo os valores nutricionais. */
+async function fdAiScan(){
+  const image=FD.aiImage;if(!image||FD.aiStatus==='loading')return;
+  const hint=FD.ai?'':String($('#fd-text')?.value??FD.text).trim().slice(0,500);
+  FD.aiStatus='loading';FD.aiError='';render();
+  try{
+    const payload={image,lang:SG.lang==='en'?'en':'pt',hint};
+    const out=fdDemo()?await fdAiDirect(payload):await api.request('/api/food-scan',payload);
+    if(FD.aiImage!==image)return; // a fotografia mudou entretanto
+    if(fdAiApply(out)){FD.result=fdAnalyse(FD.text);FD.aiStatus='done';}
+    else{FD.aiStatus='error';FD.aiError=fdL('Não encontrei comida nesta fotografia. Tira outra ou escreve os ingredientes.','I could not find any food in this photo. Take another one or type the ingredients.');}
+  }catch(err){if(FD.aiImage!==image)return;FD.aiStatus='error';FD.aiError=SG.t?SG.t(err.message):err.message;}
+  render();
+  if(FD.aiStatus==='done')requestAnimationFrame(()=>document.getElementById('fd-result')?.scrollIntoView({behavior:'smooth',block:'start'}));
+}
+
 /* ---------- Deteção da app ---------- */
 function fdIsPhone(){const ua=navigator.userAgent||'';return /iPhone|iPod|Android|Mobile/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)||/iPad/.test(ua);}
 function fdIsInstalled(){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||(window.matchMedia&&matchMedia('(display-mode: fullscreen)').matches)||navigator.standalone===true;}
@@ -195,15 +267,15 @@ function fdIsApp(){/* No telemóvel, os donos (administradores) usam o leitor me
 function fdIsIOS(){const ua=navigator.userAgent||'';return /iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);}
 
 /* ---------- Ecrã ---------- */
-function fdHeading(){return heading(fdL('Leitor de comida','Food scanner')+'<span class="pink">.</span>',fdL('Fotografa a tua refeição, indica os ingredientes e vê os valores nutricionais.','Snap your meal, list the ingredients and see its nutrition facts.'),'',fdL('SÓ NA APP','APP ONLY'));}
+function fdHeading(){return heading(fdL('Leitor de comida','Food scanner')+'<span class="pink">.</span>',fdAiOn()?fdL('Fotografa a tua refeição: a app reconhece os alimentos, estima as quantidades e mostra os valores nutricionais.','Snap your meal: the app recognises the food, estimates the portions and shows its nutrition facts.'):fdL('Fotografa a tua refeição, indica os ingredientes e vê os valores nutricionais.','Snap your meal, list the ingredients and see its nutrition facts.'),'',fdL('SÓ NA APP','APP ONLY'));}
 function fdGate(){
   const phone=fdIsPhone(),ios=fdIsIOS();
-  const _unused=ios?[fdL('Abre este site no <b>Safari</b>.','Open this site in <b>Safari</b>.'),fdL('Toca em <b>Partilhar</b> (o quadrado com a seta).','Tap <b>Share</b> (the square with an arrow).'),fdL('Escolhe <b>Adicionar ao ecrã principal</b> e confirma.','Choose <b>Add to Home Screen</b> and confirm.'),fdL('Abre a StrongGym a partir do ícone no ecrã principal.','Open StrongGym from the icon on your home screen.')]
-    :[fdL('Abre este site no <b>Chrome</b> do teu Android.','Open this site in <b>Chrome</b> on your Android.'),fdL('Toca em <b>Instalar app</b> ou no menu <b>⋮</b> → <b>Instalar aplicação</b>.','Tap <b>Install app</b> or the <b>⋮</b> menu → <b>Install app</b>.'),fdL('Confirma a instalação.','Confirm the installation.'),fdL('Abre a StrongGym a partir do ícone da app.','Open StrongGym from the app icon.')];
-  return `<div data-no-translate>${fdHeading()}<section class="panel fd-gate"><div class="fd-gate-icon">${icon('camera')}</div><h2>${phone?fdL('Instala a app para usares o leitor','Install the app to use the scanner'):fdL('Disponível apenas na app para telemóvel','Only available in the mobile app')}</h2><p class="muted">${phone?fdL('O leitor de comida usa a câmara e funciona apenas com a StrongGym instalada no teu iPhone ou Android.','The food scanner uses your camera and only works with StrongGym installed on your iPhone or Android.'):fdL('Abre a StrongGym no teu iPhone ou Android, instala a app e usa a câmara para analisar as tuas refeições.','Open StrongGym on your iPhone or Android, install the app and use the camera to analyse your meals.')}</p>
+  const _unused=ios?[fdL('Abre este site no <b>Safari</b>.','Open this site in <b>Safari</b>.'),fdL('Toca em <b>Partilhar</b> (o quadrado com a seta).','Tap <b>Share</b> (the square with an arrow).'),fdL('Escolhe <b>Adicionar ao ecrã principal</b> e confirma.','Choose <b>Add to Home Screen</b> and confirm.'),fdL('Abre a Strongym a partir do ícone no ecrã principal.','Open Strongym from the icon on your home screen.')]
+    :[fdL('Abre este site no <b>Chrome</b> do teu Android.','Open this site in <b>Chrome</b> on your Android.'),fdL('Toca em <b>Instalar app</b> ou no menu <b>⋮</b> → <b>Instalar aplicação</b>.','Tap <b>Install app</b> or the <b>⋮</b> menu → <b>Install app</b>.'),fdL('Confirma a instalação.','Confirm the installation.'),fdL('Abre a Strongym a partir do ícone da app.','Open Strongym from the app icon.')];
+  return `<div data-no-translate>${fdHeading()}<section class="panel fd-gate"><div class="fd-gate-icon">${icon('camera')}</div><h2>${phone?fdL('Instala a app para usares o leitor','Install the app to use the scanner'):fdL('Disponível apenas na app para telemóvel','Only available in the mobile app')}</h2><p class="muted">${phone?fdL('O leitor de comida usa a câmara e funciona apenas com a Strongym instalada no teu iPhone ou Android.','The food scanner uses your camera and only works with Strongym installed on your iPhone or Android.'):fdL('Abre a Strongym no teu iPhone ou Android, instala a app e usa a câmara para analisar as tuas refeições.','Open Strongym on your iPhone or Android, install the app and use the camera to analyse your meals.')}</p>
   ${installPrompt&&!ios?`<button class="btn btn-primary" data-action="install-app">${icon('download')}${fdL('Instalar a app','Install the app')}</button>`:''}
-  <div class="fd-install"><div class="fd-os ${!phone||ios?'on':''}"><h3>${icon('phone')} iPhone (iOS)</h3><ol>${[fdL('Abre este site no <b>Safari</b>.','Open this site in <b>Safari</b>.'),fdL('Toca em <b>Partilhar</b> (o quadrado com a seta).','Tap <b>Share</b> (the square with an arrow).'),fdL('Escolhe <b>Adicionar ao ecrã principal</b>.','Choose <b>Add to Home Screen</b>.'),fdL('Abre a StrongGym a partir do novo ícone.','Open StrongGym from the new icon.')].map(s=>`<li>${s}</li>`).join('')}</ol></div><div class="fd-os ${!phone||!ios?'on':''}"><h3>${icon('phone')} Android</h3><ol>${[fdL('Abre este site no <b>Chrome</b>.','Open this site in <b>Chrome</b>.'),fdL('Toca em <b>Instalar app</b> ou no menu <b>⋮</b> → <b>Instalar aplicação</b>.','Tap <b>Install app</b> or the <b>⋮</b> menu → <b>Install app</b>.'),fdL('Confirma a instalação.','Confirm the installation.'),fdL('Abre a StrongGym a partir do ícone da app.','Open StrongGym from the app icon.')].map(s=>`<li>${s}</li>`).join('')}</ol></div></div>
-  ${!phone?(/^(localhost|127\.|\[::1\])/.test(location.hostname)?`<div class="notice-box vertical-space" style="text-align:left">${icon('info')}<span>${fdL('Estás a usar o endereço local deste computador, que o telemóvel não consegue abrir. Para instalar a app, abre no telemóvel o site online <b>https://almeida394.github.io/stronggym/</b>.','You are using this computer\'s local address, which your phone cannot open. To install the app, open the online site <b>https://almeida394.github.io/stronggym/</b> on your phone.')}</span></div>`:`<p class="small muted fd-url">${fdL('Endereço para abrir no telemóvel:','Address to open on your phone:')} <b>${e(location.origin+location.pathname)}</b></p>`):''}</section></div>`;
+  <div class="fd-install"><div class="fd-os ${!phone||ios?'on':''}"><h3>${icon('phone')} iPhone (iOS)</h3><ol>${[fdL('Abre este site no <b>Safari</b>.','Open this site in <b>Safari</b>.'),fdL('Toca em <b>Partilhar</b> (o quadrado com a seta).','Tap <b>Share</b> (the square with an arrow).'),fdL('Escolhe <b>Adicionar ao ecrã principal</b>.','Choose <b>Add to Home Screen</b>.'),fdL('Abre a Strongym a partir do novo ícone.','Open Strongym from the new icon.')].map(s=>`<li>${s}</li>`).join('')}</ol></div><div class="fd-os ${!phone||!ios?'on':''}"><h3>${icon('phone')} Android</h3><ol>${[fdL('Abre este site no <b>Chrome</b>.','Open this site in <b>Chrome</b>.'),fdL('Toca em <b>Instalar app</b> ou no menu <b>⋮</b> → <b>Instalar aplicação</b>.','Tap <b>Install app</b> or the <b>⋮</b> menu → <b>Install app</b>.'),fdL('Confirma a instalação.','Confirm the installation.'),fdL('Abre a Strongym a partir do ícone da app.','Open Strongym from the app icon.')].map(s=>`<li>${s}</li>`).join('')}</ol></div></div>
+  ${!phone?(/^(localhost|127\.|\[::1\])/.test(location.hostname)?`<div class="notice-box vertical-space" style="text-align:left">${icon('info')}<span>${fdL('Estás a usar o endereço local deste computador, que o telemóvel não consegue abrir. Para instalar a app, abre no telemóvel o site online <b>https://almeida394.github.io/stronggym/</b> ou, na mesma rede Wi-Fi, ativa no WampServer a opção <b>Pôr online</b> e abre no telemóvel <b>http://IP-do-computador/stronggym/</b>.','You are using this computer\'s local address, which your phone cannot open. To install the app, open the online site <b>https://almeida394.github.io/stronggym/</b> on your phone or, on the same Wi-Fi network, turn on <b>Put Online</b> in WampServer and open <b>http://computer-IP/stronggym/</b> on your phone.')}</span></div>`:`<p class="small muted fd-url">${fdL('Endereço para abrir no telemóvel:','Address to open on your phone:')} <b>${e(location.origin+location.pathname)}</b></p>`):''}</section></div>`;
 }
 function foodPage(){
   if(!fdIsApp())return fdGate();
@@ -212,21 +284,38 @@ function foodPage(){
   const todays=diary.filter(x=>x.date===todayKey);
   const dayKcal=todays.reduce((s,x)=>s+x.total.kcal,0);
   let target=null;try{const mp=mpLoad();if(mp.profile&&mp.goalText)target=mpBuild(mp.profile,mp.goalText,mp.override,mpWhere(mp)).met;}catch(_){}
+  const ai=fdAiOn(),loading=FD.aiStatus==='loading',conf={high:fdL('confiança alta','high confidence'),medium:fdL('confiança média','medium confidence'),low:fdL('confiança baixa: confirma a lista','low confidence: check the list')};
+  const step2=FD.ai&&FD.aiStatus==='done'?[fdL('Confirma ou corrige','Check or correct'),fdL('Estas são as quantidades estimadas a partir da fotografia. Muda o que não estiver certo ou acrescenta o que faltar (um alimento por linha) e carrega em Recalcular.','These are the amounts estimated from the photo. Change anything that is not right or add what is missing (one food per line) and tap Recalculate.')]
+    :ai?[fdL('Queres dar uma ajuda? (opcional)','Want to help? (optional)'),fdL('Não precisas de escrever nada. Se quiseres, escreve o nome do prato antes da foto (ex.: arroz de pato) ou, sem foto, um ingrediente por linha com a quantidade.','You do not need to type anything. If you like, write the dish name before taking the photo (e.g. duck rice) or, without a photo, one ingredient per line with the amount.')]
+    :[fdL('O que meteste no prato?','What did you put on the plate?'),fdL('Um ingrediente por linha, com a quantidade. Ex.: 150 g frango, 1 chávena de arroz, 2 ovos, 1 colher de sopa de azeite.','One ingredient per line, with the amount. E.g. 150 g chicken, 1 cup of rice, 2 eggs, 1 tbsp olive oil.')];
   return `<div data-no-translate>${fdHeading()}
   <section class="panel fd-capture">
     <div class="fd-step"><span class="mp-num">1</span><h2>${fdL('Fotografa a refeição','Snap your meal')}</h2></div>
-    <div class="fd-photo ${FD.photo?'has':''}">${FD.photo?`<img src="${FD.photo}" alt="${fdL('Fotografia da refeição','Photo of the meal')}">`:`<div class="fd-photo-empty">${icon('camera')}<span>${fdL('Ainda sem fotografia','No photo yet')}</span></div>`}</div>
-    <div class="fd-photo-actions"><label class="btn btn-primary">${icon('camera')}${fdL('Tirar foto','Take photo')}<input type="file" accept="image/*" capture="environment" class="fd-file" hidden></label><label class="btn">${icon('download')}${fdL('Galeria','Gallery')}<input type="file" accept="image/*" class="fd-file" hidden></label>${FD.photo?`<button class="btn btn-ghost" data-action="fd-clear-photo">${icon('close')}${fdL('Remover','Remove')}</button>`:''}</div>
-    <div class="fd-step"><span class="mp-num">2</span><h2>${fdL('O que meteste no prato?','What did you put on the plate?')}</h2></div>
-    <p class="panel-subtitle">${fdL('Um ingrediente por linha, com a quantidade. Ex.: 150 g frango, 1 chávena de arroz, 2 ovos, 1 colher de sopa de azeite.','One ingredient per line, with the amount. E.g. 150 g chicken, 1 cup of rice, 2 eggs, 1 tbsp olive oil.')}</p>
-    <form data-form="food.analyse"><label class="field full"><span class="sr-only">${fdL('Ingredientes','Ingredients')}</span><textarea id="fd-text" name="ingredients" rows="5" required maxlength="2000" placeholder="${e(fdL('150 g peito de frango\n1 chávena de arroz\n100 g brócolos\n1 colher de sopa de azeite','150 g chicken breast\n1 cup of rice\n100 g broccoli\n1 tbsp olive oil'))}">${e(FD.text)}</textarea></label>
-    <div class="fd-quick">${[['150 g frango','150 g chicken'],['1 chávena de arroz','1 cup rice'],['2 ovos','2 eggs'],['100 g salada','100 g salad'],['1 colher de sopa de azeite','1 tbsp olive oil'],['1 banana','1 banana'],['1 iogurte grego','1 greek yoghurt'],['2 fatias de pão','2 slices of bread']].map(([pt,en])=>`<button type="button" class="mp-example" data-action="fd-add" data-text="${e(fdL(pt,en))}">+ ${e(fdL(pt,en))}</button>`).join('')}</div>
-    <div class="form-actions"><button class="btn btn-primary fd-go" type="submit">${icon('bolt')}${fdL('Analisar refeição','Analyse meal')}</button></div></form>
+    ${ai?`<p class="panel-subtitle">${fdL('Tira a foto de cima, com o prato inteiro à vista. A app identifica os alimentos e as quantidades sozinha.','Take the photo from above, with the whole plate in view. The app identifies the food and the amounts on its own.')}</p>`:''}
+    <div class="fd-photo ${FD.photo?'has':''}">${FD.photo?`<img src="${FD.photo}" alt="${fdL('Fotografia da refeição','Photo of the meal')}">`:`<div class="fd-photo-empty">${icon('camera')}<span>${fdL('Ainda sem fotografia','No photo yet')}</span></div>`}${loading?`<div class="fd-scanning" role="status"><span class="fd-spinner"></span>${fdL('A identificar a refeição…','Identifying your meal…')}<small>${fdL('Isto demora alguns segundos.','This takes a few seconds.')}</small></div>`:''}</div>
+    <div class="fd-photo-actions"><label class="btn btn-primary">${icon('camera')}${FD.photo?fdL('Tirar outra','Retake'):fdL('Tirar foto','Take photo')}<input type="file" accept="image/*" capture="environment" class="fd-file" hidden ${loading?'disabled':''}></label><label class="btn">${icon('download')}${fdL('Galeria','Gallery')}<input type="file" accept="image/*" class="fd-file" hidden ${loading?'disabled':''}></label>${FD.photo&&!loading?`<button class="btn btn-ghost" data-action="fd-clear-photo">${icon('close')}${fdL('Remover','Remove')}</button>`:''}</div>
+    ${FD.aiStatus==='done'&&FD.ai?`<div class="fd-ai-found">${icon('spark')}<div><b>${e(FD.ai.dish||fdL('Refeição identificada','Meal identified'))}</b><small>${conf[FD.ai.confidence]}${FD.ai.notes?' · '+e(FD.ai.notes):''}</small></div><button class="btn btn-ghost" data-action="fd-rescan" title="${fdL('Analisar a fotografia de novo','Analyse the photo again')}">${fdL('Repetir','Redo')}</button></div>`:''}
+    ${FD.aiStatus==='error'?`<div class="notice-box vertical-space">${icon('info')}<span>${e(FD.aiError)}${FD.aiImage&&ai?` <button class="btn btn-ghost" data-action="fd-rescan">${fdL('Tentar de novo','Try again')}</button>`:''}</span></div>`:''}
+    <div class="fd-step"><span class="mp-num">2</span><h2>${step2[0]}</h2></div>
+    <p class="panel-subtitle">${step2[1]}</p>
+    <form data-form="food.analyse"><label class="field full"><span class="sr-only">${fdL('Ingredientes','Ingredients')}</span><textarea id="fd-text" name="ingredients" rows="${ai&&!FD.text?3:5}" required maxlength="2000" placeholder="${e(ai?fdL('Ex.: arroz de pato','E.g. duck rice'):fdL('150 g peito de frango\n1 chávena de arroz\n100 g brócolos\n1 colher de sopa de azeite','150 g chicken breast\n1 cup of rice\n100 g broccoli\n1 tbsp olive oil'))}" ${loading?'disabled':''}>${e(FD.text)}</textarea></label>
+    ${FD.ai?'':`<div class="fd-quick">${[['150 g frango','150 g chicken'],['1 chávena de arroz','1 cup rice'],['2 ovos','2 eggs'],['100 g salada','100 g salad'],['1 colher de sopa de azeite','1 tbsp olive oil'],['1 banana','1 banana'],['1 iogurte grego','1 greek yoghurt'],['2 fatias de pão','2 slices of bread']].map(([pt,en])=>`<button type="button" class="mp-example" data-action="fd-add" data-text="${e(fdL(pt,en))}">+ ${e(fdL(pt,en))}</button>`).join('')}</div>`}
+    <div class="form-actions"><button class="btn btn-primary fd-go" type="submit" ${loading?'disabled':''}>${icon('bolt')}${FD.ai?fdL('Recalcular','Recalculate'):fdL('Analisar refeição','Analyse meal')}</button></div></form>
   </section>
-  ${r?fdResult(r,target):''}
+  ${fdAiSetup()}
+  ${r&&!loading?fdResult(r,target):''}
   <section class="panel vertical-space">${panelTitle(fdL('O meu diário de hoje','My diary today'),target?fdL(`${Math.round(dayKcal)} de ${target.kcal} kcal do teu My Plan`,`${Math.round(dayKcal)} of ${target.kcal} kcal from your My Plan`):fdL(`${Math.round(dayKcal)} kcal registadas hoje`,`${Math.round(dayKcal)} kcal logged today`))}
   ${target?`<div class="capacity fd-day-bar"><span style="width:${Math.min(100,dayKcal/target.kcal*100)}%"></span></div>`:''}
   ${diary.slice(0,12).map(x=>`<div class="fd-entry">${x.photo?`<img src="${x.photo}" alt="">`:`<span class="class-symbol">${icon('flame')}</span>`}<div class="class-info"><h3>${e(x.title)}</h3><p>${new Date(x.at).toLocaleString(SG.locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} · P ${fdFmt(x.total.protein,0)} g · ${fdL('H','C')} ${fdFmt(x.total.carbs,0)} g · ${fdL('G','F')} ${fdFmt(x.total.fat,0)} g</p></div><strong class="fd-entry-kcal">${Math.round(x.total.kcal)}<small> kcal</small></strong><button class="icon-btn" data-action="fd-delete" data-id="${e(x.id)}" aria-label="${fdL('Apagar registo','Delete entry')}">${icon('close')}</button></div>`).join('')||empty(fdL('Ainda sem refeições','No meals yet'),fdL('Analisa uma refeição e guarda-a no diário.','Analyse a meal and save it to your diary.'),'flame')}</section></div>`;
+}
+/* Só para administradores: como ligar o reconhecimento automático. */
+function fdAiSetup(){
+  if(typeof state==='undefined'||state?.user?.role!=='admin')return '';
+  if(!fdDemo())return fdAiOn()?'':`<div class="notice-box fd-ai-setup">${icon('info')}<span>${fdL('Reconhecimento automático desligado neste servidor. Para o ligar, cria <b>backend/config.local.php</b> com <b>&lt;?php return [\'anthropic_api_key\' =&gt; \'sk-ant-…\'];</b> e recarrega a página. Só os administradores veem esta nota.','Automatic recognition is off on this server. To turn it on, create <b>backend/config.local.php</b> with <b>&lt;?php return [\'anthropic_api_key\' =&gt; \'sk-ant-…\'];</b> and reload the page. Only administrators see this note.')}</span></div>`;
+  const on=!!fdAiKey();
+  return `<details class="panel fd-ai-setup" ${on?'':'open'}><summary>${icon('spark')}${on?fdL('Reconhecimento automático: ligado neste dispositivo','Automatic recognition: on for this device'):fdL('Ligar o reconhecimento automático neste dispositivo','Turn on automatic recognition on this device')}</summary>
+  <p class="small muted">${fdL('O site online não tem servidor, por isso a chave da API da Anthropic fica guardada só neste navegador e as fotografias são enviadas daqui diretamente para a Anthropic. Cada análise é cobrada na conta dessa chave. No WampServer, a chave fica no servidor e funciona para todos os membros.','The online site has no server, so the Anthropic API key is stored only in this browser and photos are sent from here straight to Anthropic. Each analysis is billed to that key\'s account. On WampServer the key stays on the server and works for every member.')}</p>
+  <form data-form="food.aikey">${field(fdL('Chave da API da Anthropic','Anthropic API key'),'key','','password','required autocomplete="off" spellcheck="false" placeholder="sk-ant-…"',true)}<div class="form-actions">${on?`<button type="button" class="btn btn-ghost" data-action="fd-ai-key-remove">${icon('close')}${fdL('Remover chave','Remove key')}</button>`:''}<button class="btn btn-primary" type="submit">${icon('check')}${fdL('Guardar','Save')}</button></div></form></details>`;
 }
 function fdResult(r,target){
   const t=r.total;
@@ -240,36 +329,57 @@ function fdResult(r,target){
   if(t.saturated>=10)flags.push(['warn',fdL('Muita gordura saturada','High in saturated fat')]);
   const row=(label,val,unit,sub=false,dv=null)=>`<tr class="${sub?'sub':''}"><td>${label}</td><td><b>${fdFmt(val,val<10?1:0)} ${unit}</b></td>${dv?`<td class="muted">${Math.round(val/dv*100)}%</td>`:'<td></td>'}</tr>`;
   return `<section class="panel vertical-space fd-result" id="fd-result">
-   <div class="fd-res-head">${FD.photo?`<img src="${FD.photo}" alt="">`:''}<div><span class="eyebrow">${fdL('A TUA REFEIÇÃO','YOUR MEAL')} · ${fdFmt(t.grams,0)} g</span><div class="fd-kcal">${Math.round(t.kcal)}<small> kcal</small></div>${target?`<p class="small muted">${fdL(`${Math.round(t.kcal/target.kcal*100)}% das tuas calorias diárias`,`${Math.round(t.kcal/target.kcal*100)}% of your daily calories`)}</p>`:''}<div class="mp-chips" style="margin-top:10px">${flags.map(([c,l])=>`<span class="mp-chip ${c}">${l}</span>`).join('')}</div></div></div>
+   <div class="fd-res-head">${FD.photo?`<img src="${FD.photo}" alt="">`:''}<div><span class="eyebrow">${fdL('A TUA REFEIÇÃO','YOUR MEAL')} · ${fdFmt(t.grams,0)} g</span>${FD.ai?.dish?`<h2 class="fd-dish">${e(FD.ai.dish)}</h2>`:''}<div class="fd-kcal">${Math.round(t.kcal)}<small> kcal</small></div>${target?`<p class="small muted">${fdL(`${Math.round(t.kcal/target.kcal*100)}% das tuas calorias diárias`,`${Math.round(t.kcal/target.kcal*100)}% of your daily calories`)}</p>`:''}<div class="mp-chips" style="margin-top:10px">${flags.map(([c,l])=>`<span class="mp-chip ${c}">${l}</span>`).join('')}</div></div></div>
    <div class="fd-macros">${[['p',t.protein,pk,fdL('Proteína','Protein')],['c',t.carbs,ck,fdL('Hidratos','Carbs')],['f',t.fat,fk,fdL('Gordura','Fat')]].map(([k,g,kc,l])=>`<div class="fd-macro fd-${k}"><div class="fd-ring" style="--p:${kc/sum*100}%"><span>${Math.round(kc/sum*100)}%</span></div><b>${fdFmt(g,0)} g</b><small>${l}</small></div>`).join('')}</div>
    <table class="data-table fd-table"><thead><tr><th>${fdL('Informação nutricional','Nutrition facts')}</th><th>${fdL('Total','Total')}</th><th>${fdL('% DR*','% RI*')}</th></tr></thead><tbody>
    ${row(fdL('Energia','Energy'),t.kcal,'kcal',false,2000)}${row(fdL('Proteína','Protein'),t.protein,'g',false,50)}${row(fdL('Hidratos de carbono','Carbohydrates'),t.carbs,'g',false,260)}${row(fdL('dos quais açúcares','of which sugars'),t.sugars,'g',true,90)}${row(fdL('Lípidos (gordura)','Fat'),t.fat,'g',false,70)}${row(fdL('dos quais saturados','of which saturates'),t.saturated,'g',true,20)}${row(fdL('Fibra','Fibre'),t.fibre,'g',false,null)}${row(fdL('Sal','Salt'),t.salt,'g',false,6)}</tbody></table>
    <p class="small muted">* ${fdL('Dose de referência para um adulto médio (2000 kcal).','Reference intake of an average adult (2000 kcal).')}</p>
    <h3 class="fd-sub">${fdL('Por ingrediente','Per ingredient')}</h3>
-   <div class="table-wrap"><table class="data-table"><thead><tr><th>${fdL('Ingrediente','Ingredient')}</th><th>${fdL('Qtd.','Qty')}</th><th>kcal</th><th>P</th><th>${fdL('H','C')}</th><th>${fdL('G','F')}</th></tr></thead><tbody>${r.items.filter(i=>i.food).map(i=>`<tr><td><strong>${e(SG.L(i.food.pt,i.food.en))}</strong>${i.guessed?`<small class="fd-guess">${fdL('porção estimada','estimated portion')}</small>`:''}</td><td>${fdFmt(i.grams,0)} g</td><td>${Math.round(i.values.kcal)}</td><td>${fdFmt(i.values.protein,1)}</td><td>${fdFmt(i.values.carbs,1)}</td><td>${fdFmt(i.values.fat,1)}</td></tr>`).join('')}</tbody></table></div>
+   <div class="table-wrap"><table class="data-table"><thead><tr><th>${fdL('Ingrediente','Ingredient')}</th><th>${fdL('Qtd.','Qty')}</th><th>kcal</th><th>P</th><th>${fdL('H','C')}</th><th>${fdL('G','F')}</th></tr></thead><tbody>${r.items.filter(i=>i.food).map(i=>`<tr><td><strong>${e(SG.L(i.food.pt,i.food.en))}</strong>${i.food.ai?`<small class="fd-ai-tag">${fdL('Estimado pela foto','Estimated from photo')}</small>`:''}${i.guessed?`<small class="fd-guess">${fdL('porção estimada','estimated portion')}</small>`:''}</td><td>${fdFmt(i.grams,0)} g</td><td>${Math.round(i.values.kcal)}</td><td>${fdFmt(i.values.protein,1)}</td><td>${fdFmt(i.values.carbs,1)}</td><td>${fdFmt(i.values.fat,1)}</td></tr>`).join('')}</tbody></table></div>
    ${r.unknown.length?`<div class="notice-box vertical-space">${icon('info')}<span>${fdL('Não reconheci','I did not recognise')}: <b>${r.unknown.map(u=>e(u.line)).join(', ')}</b>. ${fdL('Estes itens não entram nas contas.','These items are not counted.')}</span></div>`:''}
    <div class="form-actions"><button class="btn btn-ghost" data-action="fd-new">${fdL('Nova refeição','New meal')}</button><button class="btn btn-primary" data-action="fd-save">${icon('check')}${fdL('Guardar no diário','Save to diary')}</button></div>
-   <p class="small muted">${fdL('Valores aproximados com base em médias de tabelas nutricionais. A fotografia serve de registo; os cálculos usam os ingredientes e quantidades que indicaste.','Approximate values based on average nutrition tables. The photo is kept as a record; the numbers come from the ingredients and amounts you entered.')}</p></section>`;
+   <p class="small muted">${r.items.some(i=>i.food?.ai)?fdL('Valores aproximados: os alimentos, as quantidades e os valores por 100 g foram estimados pela IA a partir da fotografia. Confirma a lista e corrige as quantidades se for preciso.','Approximate values: the foods, amounts and values per 100 g were estimated by AI from the photo. Check the list and correct the amounts if needed.'):fdL('Valores aproximados com base em médias de tabelas nutricionais. A fotografia serve de registo; os cálculos usam os ingredientes e quantidades que indicaste.','Approximate values based on average nutrition tables. The photo is kept as a record; the numbers come from the ingredients and amounts you entered.')}</p></section>`;
 }
-function fdCompress(file){
-  return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const max=640,scale=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);resolve(c.toDataURL('image/jpeg',0.72));};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error(fdL('Não foi possível ler a fotografia.','The photo could not be read.')));};img.src=url;});
+/* Reduz a fotografia: 640 px para mostrar e guardar; 1024 px (mais detalhe) para o reconhecimento automático. */
+function fdCompress(file,max=640,quality=0.72){
+  return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const scale=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);resolve(c.toDataURL('image/jpeg',quality));};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error(fdL('Não foi possível ler a fotografia.','The photo could not be read.')));};img.src=url;});
 }
-async function fdHandleFile(input){const file=input.files&&input.files[0];if(!file)return;try{FD.text=$('#fd-text')?.value||FD.text;FD.photo=await fdCompress(file);render();}catch(err){toast(err.message,true);}}
+/* Nova fotografia: com o reconhecimento automático ligado, é logo analisada. */
+async function fdHandleFile(input){
+  const file=input.files&&input.files[0];if(!file)return;
+  try{
+    const typed=$('#fd-text')?.value??FD.text;
+    const ai=fdAiOn();
+    const [photo,aiImage]=await Promise.all([fdCompress(file),ai?fdCompress(file,1024,0.8):null]);
+    /* O texto que a IA escreveu para a foto anterior não serve para esta; o que o cliente escreveu fica (é uma ajuda). */
+    FD.text=FD.ai?'':typed;FD.photo=photo;FD.aiImage=aiImage;FD.ai=null;FD.extra=[];FD.result=null;FD.aiStatus=null;FD.aiError='';
+    if(ai)await fdAiScan();else render();
+  }catch(err){toast(err.message,true);}
+}
 function fdThumb(dataUrl){return new Promise(res=>{if(!dataUrl)return res(null);const img=new Image();img.onload=()=>{const s=160,c=document.createElement('canvas'),k=Math.max(s/img.width,s/img.height);c.width=s;c.height=s;c.getContext('2d').drawImage(img,(s-img.width*k)/2,(s-img.height*k)/2,img.width*k,img.height*k);res(c.toDataURL('image/jpeg',0.6));};img.onerror=()=>res(null);img.src=dataUrl;});}
 async function fdHandleAction(action,el){
   switch(action){
     case 'fd-add':{const t=$('#fd-text');if(!t)return;t.value=(t.value.trim()?t.value.trim()+'\n':'')+el.dataset.text;FD.text=t.value;t.focus();return;}
-    case 'fd-clear-photo':FD.text=$('#fd-text')?.value||FD.text;FD.photo=null;render();return;
-    case 'fd-new':FD.photo=null;FD.result=null;FD.text='';render();window.scrollTo({top:0,behavior:'smooth'});return;
+    case 'fd-clear-photo':FD.text=$('#fd-text')?.value??FD.text;FD.photo=null;FD.aiImage=null;if(FD.aiStatus!=='done')FD.aiStatus=null;render();return;
+    case 'fd-rescan':FD.text=$('#fd-text')?.value??FD.text;if(FD.aiStatus==='done'){FD.ai=null;FD.text='';}await fdAiScan();return;
+    case 'fd-new':fdReset();render();window.scrollTo({top:0,behavior:'smooth'});return;
+    case 'fd-ai-key-remove':try{localStorage.removeItem(FD_AI_KEY);}catch(_){}render();toast(fdL('Chave removida deste dispositivo.','Key removed from this device.'));return;
     case 'fd-delete':fdSave(fdLoad().filter(x=>x.id!==el.dataset.id));render();toast(fdL('Registo apagado.','Entry deleted.'));return;
-    case 'fd-save':{if(!FD.result)return;const t=FD.result.total;const names=FD.result.items.filter(i=>i.food).map(i=>SG.L(i.food.pt,i.food.en));const title=names.slice(0,3).join(', ')+(names.length>3?'…':'');
+    case 'fd-save':{if(!FD.result)return;const t=FD.result.total;const names=FD.result.items.filter(i=>i.food).map(i=>SG.L(i.food.pt,i.food.en));const title=FD.ai?.dish||names.slice(0,3).join(', ')+(names.length>3?'…':'');
       const entry={id:sgUid(),at:new Date().toISOString(),date:today(),title,text:FD.text,photo:await fdThumb(FD.photo),total:{kcal:t.kcal,protein:t.protein,carbs:t.carbs,fat:t.fat,sugars:t.sugars,salt:t.salt}};
-      const ok=fdSave([entry,...fdLoad()]);FD.photo=null;FD.result=null;FD.text='';render();toast(ok===true?fdL('Refeição guardada no diário.','Meal saved to your diary.'):ok==='photos'?fdL('Refeição guardada. Para poupar espaço, as fotografias das refeições antigas foram removidas.','Meal saved. To free up space, the photos of older meals were removed.'):fdL('Sem espaço para guardar a refeição neste dispositivo.','No space left to save the meal on this device.'),!ok);return;}
+      const ok=fdSave([entry,...fdLoad()]);fdReset();render();toast(ok===true?fdL('Refeição guardada no diário.','Meal saved to your diary.'):ok==='photos'?fdL('Refeição guardada. Para poupar espaço, as fotografias das refeições antigas foram removidas.','Meal saved. To free up space, the photos of older meals were removed.'):fdL('Sem espaço para guardar a refeição neste dispositivo.','No space left to save the meal on this device.'),!ok);return;}
   }
 }
-function fdHandleSubmit(p){
+function fdReset(){Object.assign(FD,{photo:null,aiImage:null,result:null,text:'',ai:null,extra:[],aiStatus:null,aiError:''});}
+function fdHandleSubmit(action,p){
+  if(action==='food.aikey'){
+    const key=String(p.key||'').trim();
+    if(!/^sk-ant-[\w-]{20,}$/.test(key))throw new Error(fdL('Esta não parece uma chave da API da Anthropic (começa por sk-ant-).','This does not look like an Anthropic API key (it starts with sk-ant-).'));
+    try{localStorage.setItem(FD_AI_KEY,key);}catch(_){throw new Error(fdL('Não foi possível guardar a chave neste dispositivo.','Could not save the key on this device.'));}
+    render();toast(fdL('Reconhecimento automático ligado neste dispositivo.','Automatic recognition turned on for this device.'));return;
+  }
   const text=String(p.ingredients||'').trim();
   if(!text)throw new Error(fdL('Indica pelo menos um ingrediente.','Enter at least one ingredient.'));
-  FD.text=text;FD.result=fdAnalyse(text);render();
+  FD.text=text;FD.result=fdAnalyse(text);if(FD.aiStatus==='error')FD.aiStatus=null;render();
   requestAnimationFrame(()=>document.getElementById('fd-result')?.scrollIntoView({behavior:'smooth',block:'start'}));
 }

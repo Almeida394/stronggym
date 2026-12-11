@@ -1,6 +1,6 @@
-# StrongGym
+# Strongym
 
-StrongGym — PAP: app de ginásio (My Plan, leitor de comida, aulas, check-in, desafios, área de administração, PT/EN, modo claro/escuro).
+Strongym — PAP: app de ginásio (My Plan, leitor de comida, aulas, check-in, desafios, área de administração, PT/EN, modo claro/escuro).
 
 - **Site online:** <https://almeida394.github.io/stronggym/> (funciona sem servidor; os dados ficam no navegador)
 - **No computador:** duplo clique em `Iniciar_StrongGym.bat` (liga o WampServer e abre <http://localhost/stronggym/>)
@@ -15,7 +15,7 @@ stronggym/
 │   ├── index.html            Página única: carrega os scripts abaixo
 │   ├── config.js             Liga o frontend ao backend (ver "Ligação" mais abaixo)
 │   ├── app.js                Aplicação principal: páginas, navegação e pedidos à API
-│   ├── myplan.js · food.js   My Plan e leitor de comida
+│   ├── myplan.js · food.js   My Plan e leitor de comida (food-ai.json: reconhecimento pela foto)
 │   ├── demo.js               Modo online: imita a API no navegador (GitHub Pages)
 │   ├── i18n.js · i18n-en.js  Tradução para inglês
 │   ├── styles.css · icons/   Aspeto do site
@@ -26,6 +26,7 @@ stronggym/
 ├── backend/                  API em PHP + base de dados MySQL
 │   ├── api/index.php         Único ficheiro PHP acessível pela web (entrada da API)
 │   ├── src/StrongGym.php     Lógica: contas, sessões, aulas, check-in, desafios, administração
+│   ├── src/FoodScanner.php   Leitor de comida: envia a fotografia ao Claude e lê os alimentos
 │   ├── src/Database.php      Ligação ao MySQL (PDO) e instalação automática da base de dados
 │   ├── src/helpers.php       Validação dos dados e erros
 │   ├── database/schema.sql   Tabelas do MySQL
@@ -61,6 +62,25 @@ Se o MySQL tiver palavra-passe ou outra porta, cria `backend/config.local.php` (
 <?php return ['db_pass' => 'a-minha-palavra-passe', 'db_port' => 3306];
 ```
 
+## Leitor de comida com reconhecimento automático
+
+No telemóvel, o cliente tira a foto da refeição e a app identifica os alimentos, estima as quantidades em gramas e
+mostra logo calorias, proteína, hidratos, gordura, açúcares, fibra e sal, sem precisar de escrever nada. A lista fica
+editável: o cliente pode corrigir quantidades ou acrescentar alimentos e carregar em **Recalcular**.
+
+O reconhecimento usa o Claude (API da Anthropic). O modelo, as instruções e o formato da resposta estão em
+`frontend/food-ai.json` (iguais no servidor e no site online). Sem chave, o leitor funciona como antes (ingredientes escritos).
+
+- **WampServer:** põe a chave em `backend/config.local.php` (não vai para o GitHub) e recarrega a página:
+  ```php
+  <?php return ['anthropic_api_key' => 'sk-ant-...'];
+  ```
+  As fotografias vão para `…/backend/api/index.php/food-scan` e a chave nunca sai do servidor (limite: 30 fotografias por
+  membro e por hora). O PHP precisa da extensão `curl` (ligada por defeito no WampServer). Se der erro de certificado HTTPS,
+  indica o ficheiro `cacert.pem` em `curl_ca_file` no mesmo `config.local.php`.
+- **Site online (GitHub Pages):** não há servidor, por isso um administrador pode guardar a chave no próprio telemóvel,
+  no leitor de comida (**Ligar o reconhecimento automático neste dispositivo**). A chave fica só nesse navegador.
+
 ## Ligação entre o frontend e o backend
 
 O `frontend/config.js` decide para onde vão os pedidos:
@@ -78,6 +98,7 @@ O `app.js` faz sempre os mesmos pedidos e o `config.js` só muda o destino:
 | `…/backend/api/index.php/login` | POST | Entrar (cookie de sessão HttpOnly + token CSRF) |
 | `…/backend/api/index.php/state` | GET | Todos os dados do membro (e da administração) |
 | `…/backend/api/index.php/action` | POST | Ações: `class.book`, `checkin.toggle`, `admin.class.add`… |
+| `…/backend/api/index.php/food-scan` | POST | Leitor de comida: reconhece a comida da fotografia (`image`, `lang`, `hint`) |
 | `…/backend/api/index.php/logout` | POST | Terminar sessão |
 | `…/backend/api/index.php/health` | GET | O backend e o MySQL estão ligados? (usado pela app de Windows) |
 

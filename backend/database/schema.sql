@@ -1,4 +1,4 @@
--- StrongGym: estrutura da base de dados MySQL (InnoDB, utf8mb4).
+-- Strongym: estrutura da base de dados MySQL (InnoDB, utf8mb4).
 -- O backend cria a base de dados e estas tabelas sozinho no primeiro pedido.
 -- Também se pode importar à mão no phpMyAdmin (depois de criar a base de dados "stronggym").
 

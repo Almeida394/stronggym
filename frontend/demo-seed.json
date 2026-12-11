@@ -48,7 +48,7 @@
    "price": 9.9,
    "appOnly": true,
    "features": [
-    "Acesso a toda a app StrongGym",
+    "Acesso a toda a app Strongym",
     "My Plan: plano alimentar personalizado",
     "My Plan: plano de treino em casa",
     "Leitor de comida e diário alimentar"
@@ -252,7 +252,7 @@
   },
   {
    "id": "pr2",
-   "name": "Shaker StrongGym",
+   "name": "Shaker Strongym",
    "category": "Acessórios",
    "price": 12.9,
    "stock": 40,

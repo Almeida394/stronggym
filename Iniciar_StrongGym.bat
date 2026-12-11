@@ -1,8 +1,8 @@
 @echo off
-rem StrongGym no computador: liga o WampServer (Apache + MySQL + PHP) se for preciso e abre o site.
+rem Strongym no computador: liga o WampServer (Apache + MySQL + PHP) se for preciso e abre o site.
 rem Sem acentos de proposito: o cmd.exe baralha as linhas de um .bat com caracteres de varios bytes.
 setlocal
-title StrongGym
+title Strongym
 
 set "SITE=http://localhost/stronggym/"
 set "HEALTH=http://127.0.0.1/stronggym/backend/api/index.php/health"
@@ -48,7 +48,7 @@ echo Confirma que podes escrever em %WAMP%\www, ou copia o projeto para essa pas
 goto fim
 
 :pastaerrada
-echo A pasta %WAMP%\www\stronggym existe, mas falta nela o projeto StrongGym.
+echo A pasta %WAMP%\www\stronggym existe, mas falta nela o projeto Strongym.
 echo Muda o nome dessa pasta e abre este ficheiro outra vez.
 goto fim
 

@@ -1,5 +1,5 @@
 /*
- * Corre todos os testes da StrongGym:  npm test   (ou: node tests/run-tests.mjs)
+ * Corre todos os testes da Strongym:  npm test   (ou: node tests/run-tests.mjs)
  *   --frontend  site, PWA, config.js, modo online (demo.js) e My Plan — só precisa do Node
  *   --backend   API PHP + MySQL (base de dados de teste "stronggym_test", criada e apagada aqui)
  *   --e2e       site e modo app no navegador (Edge ou Chrome, sem janela) ligados ao backend
