@@ -32,3 +32,18 @@ test('respostas da API não ficam em cache e têm cabeçalhos de segurança', as
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(res.headers.get('x-frame-options'), 'DENY');
 });
+
+test('valores que não são texto são recusados e a resposta continua a ser JSON', async () => {
+  const m = await member('tipos');
+  for (const payload of [{ action: 'class.book', id: [1] }, { action: 'subscription.change', plan: { x: 1 } }, { action: 'challenge.join', id: true }]) {
+    const r = await m.call('POST', 'action', payload);
+    assert.ok(r.data, `resposta sem JSON em ${payload.action}`);
+    assert.equal(r.status, 400, `${payload.action}: ${JSON.stringify(r.data)}`);
+  }
+});
+
+test('o limite de tentativas de login não se contorna escrevendo o nome com acentos', async () => {
+  const m = await member('acentos');
+  for (let i = 0; i < 8; i++) assert.equal((await new Client().login(m.username, 'errada')).status, 401);
+  assert.equal((await new Client().login(m.username.replace('e', 'é'), 'errada')).status, 429);
+});

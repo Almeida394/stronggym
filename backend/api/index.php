@@ -9,6 +9,18 @@
  */
 declare(strict_types=1);
 
+// O WampServer vem com display_errors ligado: um aviso do PHP escrito na resposta estragaria o JSON.
+// Os erros continuam a ficar no registo (C:\wamp64\logs\php_error.log).
+ini_set('display_errors', '0');
+
+// O backend usa funções do PHP 8.1. Sem esta verificação, uma versão mais antiga dava uma página de erro ilegível.
+if (PHP_VERSION_ID < 80100) {
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['error' => 'O backend precisa do PHP 8.1 ou superior. No WampServer, escolhe uma versão mais recente do PHP.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 require __DIR__ . '/../src/helpers.php';
 require __DIR__ . '/../src/Database.php';
 require __DIR__ . '/../src/StrongGym.php';
