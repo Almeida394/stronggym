@@ -1,4 +1,4 @@
-/* StrongGym — My Plan
+/* Strongym — My Plan
    1) dados (idade, sexo, altura, peso) → 2) objetivo escrito livremente → 3) plano de treino e alimentar.
    O texto do objetivo é interpretado localmente (PT e EN) por palavras-chave. O plano fica guardado neste navegador. */
 'use strict';

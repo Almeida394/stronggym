@@ -1,6 +1,6 @@
 <?php
 /*
- * Lógica da API da StrongGym: contas e sessões, dados de cada membro (state) e ações (action).
+ * Lógica da API da Strongym: contas e sessões, dados de cada membro (state) e ações (action).
  * Responde aos mesmos pedidos que o modo online do site (frontend/demo.js):
  *   POST login, register, logout, action  ·  GET state
  */
@@ -12,9 +12,10 @@ final class StrongGym
     private const LOGIN_LIMIT_PER_USER = 8;    // tentativas falhadas por utilizador e IP, em 15 minutos
     private const LOGIN_LIMIT_PER_IP = 40;     // tentativas falhadas por IP, em 15 minutos
     private const REGISTER_LIMIT_PER_IP = 10;  // contas novas por IP, numa hora
+    private const FOOD_SCANS_PER_HOUR = 30;    // fotografias analisadas pela IA, por membro
     // Hash bcrypt de um valor aleatório: faz o login de um utilizador inexistente demorar o mesmo tempo.
     private const DUMMY_HASH = '$2y$10$DbZ6wfyqvezonwW.BbhNa.U3IbsxLC3pE14pvedZ.7EpJgORu5Zti';
-    private const STARTER_WORKOUT = ['id' => 'starter', 'title' => 'Treino de adaptação', 'subtitle' => 'Plano inicial · corpo inteiro', 'trainer' => 'Equipa StrongGym',
+    private const STARTER_WORKOUT = ['id' => 'starter', 'title' => 'Treino de adaptação', 'subtitle' => 'Plano inicial · corpo inteiro', 'trainer' => 'Equipa Strongym',
         'exercises' => [['name' => 'Agachamento', 'sets' => 3, 'reps' => '12', 'rest' => '60 s'], ['name' => 'Remada', 'sets' => 3, 'reps' => '12', 'rest' => '60 s'], ['name' => 'Prancha', 'sets' => 3, 'reps' => '30 s', 'rest' => '45 s']]];
     private const LEAD_STAGES = ['Novo', 'Contactado', 'Visita marcada', 'Convertido', 'Perdido'];
 
@@ -60,6 +61,20 @@ final class StrongGym
         }
     }
 
+    /**
+     * Leitor de comida: POST food-scan {image, lang, hint}. Fica fora de handle() porque a resposta da IA
+     * demora alguns segundos e não deve prender o GET_LOCK nem uma transação da base de dados.
+     */
+    public function foodScan(array $data, ?string $token, string $csrf): array
+    {
+        [$user, $sessionCsrf] = $this->session($token);
+        need($csrf !== '' && hash_equals($sessionCsrf, $csrf), 'Pedido de segurança inválido. Atualiza a página.', 403);
+        $key = 'food:' . $user['id'];
+        need($this->attempts($key, 3600) < self::FOOD_SCANS_PER_HOUR, 'Atingiste o limite de fotografias analisadas nesta hora. Tenta mais tarde ou escreve os ingredientes.', 429);
+        $this->addAttempt($key);
+        return [200, FoodScanner::scan($this->config, $data), null];
+    }
+
     private function rollBack(): void
     {
         if ($this->db->inTransaction()) {
@@ -76,6 +91,7 @@ final class StrongGym
         if ($method === 'GET' && $route === 'state') {
             $result = $this->state($user);
             $result['csrf'] = $sessionCsrf;
+            $result['foodAi'] = FoodScanner::enabled($this->config);
             return [200, $result, null];
         }
         need($method === 'POST', 'Endpoint não encontrado.', 404);
@@ -370,7 +386,7 @@ final class StrongGym
                 need((int) $this->value('SELECT COUNT(*) FROM visits WHERE exited IS NULL') < $this->capacity(), 'Lotação máxima atingida. Aguarda uma vaga.', 409);
                 $this->db->prepare('INSERT INTO visits (id, user_id, entered) VALUES (?, ?, ?)')->execute([new_id(), $uid, now_iso()]);
                 $this->awardChallenges($uid);
-                return 'Check-in registado. Bem-vindo à StrongGym!';
+                return 'Check-in registado. Bem-vindo à Strongym!';
 
             case 'workout.complete':
                 need(!$this->value('SELECT 1 FROM completions WHERE user_id = ? AND day = ?', [$uid, today()]), 'O treino de hoje já foi concluído.', 409);

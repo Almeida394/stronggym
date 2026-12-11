@@ -1,7 +1,7 @@
 //go:build windows
 
-// StrongGym para computador: abre o site StrongGym numa janela própria (Microsoft Edge WebView2).
-// Se o backend da StrongGym estiver a correr neste computador (WampServer: Apache + PHP + MySQL),
+// Strongym para computador: abre o site Strongym numa janela própria (Microsoft Edge WebView2).
+// Se o backend da Strongym estiver a correr neste computador (WampServer: Apache + PHP + MySQL),
 // usa-o; caso contrário abre o site online.
 package main
 
@@ -52,14 +52,14 @@ func main() {
 	if localServerRunning() {
 		url = localURL
 	}
-	dataPath := filepath.Join(os.Getenv("APPDATA"), "StrongGym")
+	dataPath := filepath.Join(os.Getenv("APPDATA"), "StrongGym") // nome antigo de propósito: mantém os dados de quem já usa a app
 	_ = os.MkdirAll(dataPath, 0o755)
 
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		AutoFocus: true,
 		DataPath:  dataPath,
 		WindowOptions: webview2.WindowOptions{
-			Title:  "StrongGym",
+			Title:  "Strongym",
 			Width:  1280,
 			Height: 820,
 			IconId: 2,
@@ -67,7 +67,7 @@ func main() {
 		},
 	})
 	if w == nil {
-		messageBox("Para abrir a StrongGym é preciso o Microsoft Edge WebView2 Runtime.\n\nVai abrir-se a página de download da Microsoft. Depois de o instalares, abre a StrongGym outra vez.\n\nEnquanto isso, podes usar o site em "+onlineURL, "StrongGym", windows.MB_OK|windows.MB_ICONINFORMATION)
+		messageBox("Para abrir a Strongym é preciso o Microsoft Edge WebView2 Runtime.\n\nVai abrir-se a página de download da Microsoft. Depois de o instalares, abre a Strongym outra vez.\n\nEnquanto isso, podes usar o site em "+onlineURL, "Strongym", windows.MB_OK|windows.MB_ICONINFORMATION)
 		openInBrowser("https://developer.microsoft.com/microsoft-edge/webview2/")
 		return
 	}

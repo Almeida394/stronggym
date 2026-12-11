@@ -20,6 +20,11 @@ $config = [
     'seed_file' => __DIR__ . '/../frontend/demo-seed.json',
     // Pasta do site, para o recarregamento automático quando um ficheiro muda.
     'frontend_dir' => __DIR__ . '/../frontend',
+    // Leitor de comida: chave da API da Anthropic (Claude) para reconhecer a comida pela fotografia.
+    // Põe-na em config.local.php (não vai para o GitHub). Vazia = o cliente escreve os ingredientes, como antes.
+    'anthropic_api_key' => getenv('ANTHROPIC_API_KEY') ?: '',
+    // Só se o PHP não validar o HTTPS (erro de certificado): caminho para o ficheiro cacert.pem.
+    'curl_ca_file' => '',
 ];
 $local = __DIR__ . '/config.local.php';
 if (is_file($local)) {

@@ -1,0 +1,46 @@
+{
+  "_comment": "Reconhecimento de comida por fotografia (Claude). Usado pelo backend PHP (backend/src/FoodScanner.php) e, no site online, pelo food.js. Os valores nutricionais pedidos são por 100 g.",
+  "model": "claude-opus-5-5",
+  "effort": "low",
+  "max_tokens": 16000,
+  "system": "És o assistente de nutrição da Strongym, uma app de ginásio. Recebes a fotografia de uma refeição tirada pelo cliente. Identifica cada alimento e bebida visível e estima a quantidade que está no prato, em gramas (ou ml para bebidas), da parte comestível tal como foi servida (cozinhada). Usa o tamanho do prato, dos talheres, das mãos e de embalagens como escala. Separa a refeição nos seus componentes (por exemplo: arroz branco, peito de frango grelhado, salada de alface e tomate, batatas fritas), mas mantém junto o que não se separa (por exemplo: lasanha, sopa, pizza). Inclui o azeite, o óleo ou os molhos quando se veem ou quando o prato é claramente frito ou temperado. Para cada componente dá os valores nutricionais típicos por 100 g desse alimento tal como está preparado. Usa nomes curtos e comuns, sem marcas, sem números e sem vírgulas. Se a fotografia não tiver comida ou bebida, responde com is_food falso e sem itens. Se o cliente deixar uma indicação escrita, usa-a: ele sabe o que comeu melhor do que a fotografia mostra.",
+  "instructions": {
+    "pt": "Analisa esta refeição. Escreve os nomes dos alimentos, o nome do prato e as notas em português de Portugal.",
+    "en": "Analyse this meal. Write the food names, the dish name and the notes in English."
+  },
+  "hint_label": {
+    "pt": "Indicação do cliente sobre a refeição: ",
+    "en": "The customer's note about the meal: "
+  },
+  "schema": {
+    "type": "object",
+    "properties": {
+      "is_food": { "type": "boolean", "description": "true se a fotografia mostra comida ou bebida" },
+      "dish": { "type": "string", "description": "nome curto do prato ou da refeição" },
+      "confidence": { "type": "string", "enum": ["high", "medium", "low"], "description": "confiança na identificação e nas quantidades" },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "description": "nome curto do alimento" },
+            "grams": { "type": "number", "description": "quantidade estimada no prato, em gramas (ml para bebidas)" },
+            "kcal": { "type": "number", "description": "kcal por 100 g" },
+            "protein": { "type": "number", "description": "proteína (g) por 100 g" },
+            "carbs": { "type": "number", "description": "hidratos de carbono (g) por 100 g" },
+            "sugars": { "type": "number", "description": "açúcares (g) por 100 g" },
+            "fat": { "type": "number", "description": "gordura (g) por 100 g" },
+            "saturated": { "type": "number", "description": "gordura saturada (g) por 100 g" },
+            "fibre": { "type": "number", "description": "fibra (g) por 100 g" },
+            "sodium_mg": { "type": "number", "description": "sódio (mg) por 100 g" }
+          },
+          "required": ["name", "grams", "kcal", "protein", "carbs", "sugars", "fat", "saturated", "fibre", "sodium_mg"],
+          "additionalProperties": false
+        }
+      },
+      "notes": { "type": "string", "description": "uma frase curta: o que pode estar escondido ou ser difícil de ver (molhos, óleo, recheios), ou vazio" }
+    },
+    "required": ["is_food", "dish", "confidence", "items", "notes"],
+    "additionalProperties": false
+  }
+}
