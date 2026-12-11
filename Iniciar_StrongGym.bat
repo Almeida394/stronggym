@@ -13,7 +13,7 @@ set "CURL=%SystemRoot%\System32\curl.exe"
 if not exist "%WAMP%\wampmanager.exe" goto semwamp
 
 rem O Apache procura o site em %WAMP%\www\stronggym: se faltar, cria um atalho (junction) para esta pasta.
-if not exist "%WAMP%\www\stronggym" mklink /J "%WAMP%\www\stronggym" "%PROJETO%" >nul
+if not exist "%WAMP%\www\stronggym" mklink /J "%WAMP%\www\stronggym" "%PROJETO%" >nul || goto semligacao
 if not exist "%WAMP%\www\stronggym\backend\api\index.php" goto pastaerrada
 
 "%CURL%" -sf -o nul --max-time 5 "%HEALTH%" && goto abrir
@@ -27,7 +27,12 @@ for /l %%i in (1,1,45) do (
 )
 
 echo.
-echo Sem resposta do servidor. Olha para o W do WampServer junto das horas:
+echo O servidor nao ficou pronto. Resposta dele (vazia se o Apache estiver desligado):
+chcp 65001 >nul
+"%CURL%" -s --max-time 5 "%HEALTH%"
+echo.
+echo.
+echo Olha para o W do WampServer junto das horas:
 echo   - verde: abre %SITE% no navegador;
 echo   - laranja ou vermelho: clica nele e escolhe Restart All Services.
 goto fim
@@ -35,6 +40,11 @@ goto fim
 :semwamp
 echo WampServer em falta em %WAMP%.
 echo Instala o WampServer ou usa o site online: https://almeida394.github.io/stronggym/
+goto fim
+
+:semligacao
+echo Falhou a criacao de %WAMP%\www\stronggym.
+echo Confirma que podes escrever em %WAMP%\www, ou copia o projeto para essa pasta.
 goto fim
 
 :pastaerrada
