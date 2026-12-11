@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class Database
 {
-    public const SCHEMA_VERSION = '1';
+    public const SCHEMA_VERSION = '2';
 
     /** Contas dos donos, iguais às da versão online (demo.js). A palavra-passe está em PALAVRA-PASSE-DONOS.txt. */
     public const OWNERS = [['RodrigoAlmeida', 'Rodrigo Almeida'], ['GuilhermeSantos', 'Guilherme Santos']];
@@ -64,6 +64,7 @@ final class Database
             }
             $db->beginTransaction();
             self::seed($db, $config);
+            self::catalog($db, $config);
             self::ensureOwners($db);
             $db->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([self::SCHEMA_VERSION]);
             $db->commit();
@@ -77,12 +78,20 @@ final class Database
         }
     }
 
-    /** Como na versão online: a base de dados começa com os planos, os desafios e a lotação. */
+    /** Como na versão online: a base de dados começa com a lotação (os planos e os desafios vêm do catalog). */
     private static function seed(PDO $db, array $config): void
     {
         if ($db->query("SELECT 1 FROM settings WHERE k = 'initialized'")->fetchColumn()) {
             return;
         }
+        $seed = is_file($config['seed_file']) ? decode(file_get_contents($config['seed_file'])) : [];
+        $capacity = (int) ($seed['occupancy']['capacity'] ?? 80);
+        $db->prepare('INSERT INTO settings (k, v) VALUES (?, ?), (?, ?)')->execute(['capacity', (string) $capacity, 'initialized', now_iso()]);
+    }
+
+    /** Assinaturas e desafios do demo-seed.json: criados na instalação e atualizados quando a versão muda. */
+    private static function catalog(PDO $db, array $config): void
+    {
         $seed = is_file($config['seed_file']) ? decode(file_get_contents($config['seed_file'])) : [];
         foreach (['plans', 'challenges'] as $kind) {
             foreach ($seed[$kind] ?? [] as $record) {
@@ -90,8 +99,6 @@ final class Database
                 self::put($db, $kind, (string) $record['id'], $record);
             }
         }
-        $capacity = (int) ($seed['occupancy']['capacity'] ?? 80);
-        $db->prepare('INSERT INTO settings (k, v) VALUES (?, ?), (?, ?)')->execute(['capacity', (string) $capacity, 'initialized', now_iso()]);
     }
 
     private static function ensureOwners(PDO $db): void

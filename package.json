@@ -1,7 +1,7 @@
 {
   "name": "stronggym",
   "private": true,
-  "description": "Strongym — PAP: app de ginásio (frontend em HTML/CSS/JS, backend em PHP + MySQL)",
+  "description": "Strongym — PAP: app de treino (frontend em HTML/CSS/JS, backend em PHP + MySQL)",
   "type": "module",
   "scripts": {
     "test": "node tests/run-tests.mjs",

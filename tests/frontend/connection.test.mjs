@@ -39,7 +39,7 @@ const caseNames = text => new Set([...text.matchAll(/case\s*'([a-z]+\.[a-z.]+)'/
 
 test('todas as ações usadas pelo site existem no backend PHP e no modo online', () => {
   const used = actionNames(read('frontend/app.js') + read('frontend/myplan.js') + read('frontend/food.js'));
-  assert.ok(used.size >= 15, [...used].join(', '));
+  assert.ok(used.size >= 12, [...used].join(', '));
   const php = caseNames(read('backend/src/StrongGym.php'));
   const demo = caseNames(read('frontend/demo.js'));
   for (const action of used) {

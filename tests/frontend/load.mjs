@@ -38,6 +38,6 @@ export function loadMyPlan(lang = 'pt') {
   const SG = { lang, L: (pt, en) => (lang === 'en' ? en : pt), t: x => x, locale: () => (lang === 'en' ? 'en-GB' : 'pt-PT') };
   const context = vm.createContext({ SG, localStorage: memoryStorage(), console, state: null });
   context.window = context;
-  vm.runInContext(read('frontend/myplan.js') + '\n;this.mpParse = mpParse; this.mpBuild = mpBuild;', context);
+  vm.runInContext(read('frontend/myplan.js') + '\n' + read('frontend/myplan-food.js') + '\n;this.mpParse = mpParse; this.mpBuild = mpBuild;', context);
   return context;
 }

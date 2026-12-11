@@ -14,45 +14,26 @@
    "id": "essential",
    "name": "Essential",
    "price": 24.9,
-   "features": [
-    "Acesso à sala de exercício",
-    "Plano de treino base",
-    "Check-in digital"
-   ]
+   "description": "Para treinar onde quiseres, com um plano certo.", "features": ["Tudo do plano Mensal", "Treinos para o ginásio, para casa ou os dois", "Técnica de cada exercício e progressão de 8 semanas", "Contagem de séries por grupo muscular"]
   },
   {
    "id": "premium",
    "name": "Premium",
    "price": 39.9,
-   "features": [
-    "Acesso livre ao ginásio",
-    "Todas as aulas de grupo",
-    "Plano de treino personalizado",
-    "Avaliação física mensal"
-   ]
+   "description": "Com um treinador a acompanhar-te todos os meses.", "features": ["Tudo do plano Essential", "Plano de treino feito por um treinador todos os meses", "Revisão mensal da tua evolução", "Respostas do treinador no suporte da app"]
   },
   {
    "id": "elite",
    "name": "Elite",
    "price": 64.9,
-   "features": [
-    "Tudo do plano Premium",
-    "4 sessões de PT por mês",
-    "Acompanhamento nutricional",
-    "Prioridade nas reservas"
-   ]
+   "description": "Acompanhamento próximo, semana a semana.", "features": ["Tudo do plano Premium", "Treino ajustado pelo treinador todas as semanas", "Acompanhamento nutricional personalizado", "Suporte prioritário em 24 horas"]
   },
   {
    "id": "app",
    "name": "Mensal",
    "price": 9.9,
    "appOnly": true,
-   "features": [
-    "Acesso a toda a app Strongym",
-    "My Plan: plano alimentar personalizado",
-    "My Plan: plano de treino em casa",
-    "Leitor de comida e diário alimentar"
-   ]
+   "description": "Para treinar em casa, ao teu ritmo.", "features": ["My Plan: treinos em casa à tua medida", "Plano alimentar com 3 opções por refeição", "Leitor de comida e diário alimentar", "Registo da evolução e desafios mensais"]
   }
  ],
  "classes": [
@@ -280,9 +261,9 @@
   {
    "id": "ch1",
    "title": "Consistência é tudo",
-   "description": "Faz 12 visitas ao ginásio este mês. Pequenos passos, grandes resultados.",
+   "description": "Conclui 12 treinos este mês. Pequenos passos, grandes resultados.",
    "target": 12,
-   "unit": "visitas",
+   "unit": "treinos",
    "points": 300,
    "joined": true
   },

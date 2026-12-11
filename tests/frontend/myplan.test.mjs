@@ -49,3 +49,75 @@ test('cria um plano completo: metas, treino semanal e alimentação', () => {
   const lose = pt.mpBuild(profile, 'quero perder peso', null, 'gym');
   assert.ok(lose.met.kcal < lose.met.tdee, 'para perder peso, menos calorias do que o gasto diário');
 });
+
+/* ---------- Plano alimentar ---------- */
+const menus = (text, extra = profile) => pt.mpBuild(extra, text, null, null).nutrition;
+const keysOf = nutrition => new Set(nutrition.flatMap(m => m.options.flatMap(o => o.keys)));
+const MILK = ['milk', 'greek', 'cottage', 'freshcheese', 'mozzarella', 'cheese', 'whey'];
+
+test('há sempre 3 opções por refeição, em todos os objetivos, dietas e alergias', () => {
+  const goals = ['quero perder peso', 'ganhar massa muscular', 'ganhar força', 'melhorar a resistência', 'tonificar', 'saúde'];
+  const diets = ['', 'sou vegetariano', 'sou vegano', 'sou pescetariano', 'sou vegano, sem glúten'];
+  const allergies = ['', 'alérgico a frutos secos', 'alérgico a amendoim', 'alérgico a soja', 'alérgico a ovos', 'alérgico a leite', 'sem lactose', 'sem glúten'];
+  for (const goal of goals) for (const diet of diets) for (const allergy of allergies) {
+    const text = `${goal}. ${diet}. ${allergy}. 6 refeições`;
+    for (const meal of menus(text)) {
+      assert.equal(meal.options.length, 3, `${text}: ${meal.label}`);
+      assert.equal(new Set(meal.options.map(o => o.title)).size, 3, `${text}: opções repetidas em ${meal.label}`);
+    }
+  }
+});
+
+test('dietas e alergias são respeitadas; a alergia ao leite não usa "sem lactose"', () => {
+  const none = (text, banned) => {
+    const used = keysOf(menus(`quero perder peso. ${text}. 6 refeições`));
+    assert.deepEqual(banned.filter(k => used.has(k)), [], text);
+  };
+  none('alérgico a leite', MILK);
+  none('sou vegano', [...MILK, 'chicken', 'turkey', 'beefmince', 'steak', 'pork', 'ham', 'salmon', 'tuna', 'cod', 'hake', 'shrimp', 'egg', 'eggwhite', 'honey']);
+  none('alérgico a frutos secos', ['almonds', 'granola', 'peanutbutter']);
+  none('alérgico a peixe', ['salmon', 'tuna', 'cod', 'hake']);
+  none('não gosto de frango', ['chicken']);
+  const lactose = menus('quero perder peso, sem lactose. 6 refeições').flatMap(m => m.options.flatMap(o => o.items.map(i => i.name)));
+  assert.equal(lactose.includes('Leite meio-gordo'), false);
+});
+
+test('as quantidades ficam perto das calorias do plano e a proteína é suficiente', () => {
+  for (const [text, who] of [['quero perder peso', profile], ['ganhar massa muscular', profile], ['tonificar', { age: 40, sex: 'f', height: 160, weight: 58 }]]) {
+    const plan = pt.mpBuild(who, text, null, null);
+    for (let column = 0; column < 3; column++) {
+      const sum = key => plan.nutrition.reduce((total, meal) => total + meal.options[column][key], 0);
+      assert.ok(Math.abs(sum('kcal') - plan.met.kcal) / plan.met.kcal < 0.08, `${text}: ${sum('kcal')} em vez de ${plan.met.kcal} kcal`);
+      assert.ok(sum('protein') >= plan.met.protein * 0.9, `${text}: só ${sum('protein')} g de proteína`);
+    }
+  }
+});
+
+test('"Ver outras opções" mostra pratos diferentes', () => {
+  const titles = page => pt.mpBuild(profile, 'quero perder peso', null, null, page).nutrition[1].options.map(o => o.title);
+  assert.notDeepEqual(plain(titles(0)), plain(titles(1)));
+});
+
+/* ---------- Treino ---------- */
+test('cada exercício explica a execução e há aquecimento, progressão e séries por semana', () => {
+  for (const [text, where] of [['ganhar massa, 4 dias', { place: 'gym', equipment: [] }], ['tonificar, 3 dias', { place: 'home', equipment: [] }], ['ganhar força, 6 dias', { place: 'home', equipment: ['d', 'b', 'p'] }]]) {
+    const plan = pt.mpBuild(profile, text, null, where);
+    for (const day of plan.training.filter(d => !d.cardio)) {
+      assert.ok(day.warmup, text);
+      for (const x of day.items.filter(i => !i.finisher)) assert.ok(x.cue, `sem explicação: ${x.name}`);
+    }
+    assert.equal(plan.progression.length, 5);
+    assert.ok(plan.volume.length >= 4);
+  }
+});
+
+test('um iniciante não recebe os exercícios mais técnicos no ginásio', () => {
+  const names = pt.mpBuild(profile, 'sou iniciante, ganhar massa, 4 dias', null, { place: 'gym', equipment: [] }).training.flatMap(d => d.items.map(i => i.name));
+  for (const hard of ['Agachamento com barra', 'Peso morto convencional', 'Remada com barra']) assert.equal(names.includes(hard), false, hard);
+});
+
+test('um prazo impossível é avisado e a data prevista segue o ritmo do plano', () => {
+  const plan = pt.mpBuild(profile, 'quero perder 15 kg em 4 semanas', null, null);
+  assert.ok(plan.eta > 20, `eta ${plan.eta}`);
+  assert.ok(plan.warnings.some(w => w.includes('não é realista')));
+});
