@@ -91,7 +91,8 @@ try {
 
     $cookiePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/') ?: '/';
     $app = new StrongGym($db, $config, $cookiePath);
-    [$status, $body, $cookie] = $app->handle($method, $route, $data, $_COOKIE['stronggym_session'] ?? null,
+    $token = $_COOKIE['stronggym_session'] ?? null;
+    [$status, $body, $cookie] = $app->handle($method, $route, $data, is_string($token) ? $token : null,
         (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''), (string) ($_SERVER['REMOTE_ADDR'] ?? 'local'));
     respond($status, $body, $cookie);
 } catch (ApiError $error) {

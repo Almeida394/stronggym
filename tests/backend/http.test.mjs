@@ -47,3 +47,8 @@ test('o limite de tentativas de login não se contorna escrevendo o nome com ace
   for (let i = 0; i < 8; i++) assert.equal((await new Client().login(m.username, 'errada')).status, 401);
   assert.equal((await new Client().login(m.username.replace('e', 'é'), 'errada')).status, 429);
 });
+
+test('um cookie de sessão malformado pede login em vez de dar erro interno', async () => {
+  const r = await new Client().call('GET', 'state', undefined, { Cookie: 'stronggym_session[]=x' });
+  assert.equal(r.status, 401, JSON.stringify(r.data));
+});
