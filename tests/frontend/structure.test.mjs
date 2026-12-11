@@ -81,3 +81,12 @@ test('Apache: o .htaccess protege o código do backend e os ficheiros privados',
   assert.match(read('.gitignore'), /PALAVRA-PASSE-DONOS\.txt/);
   assert.match(read('.gitignore'), /backend\/config\.local\.php/);
 });
+
+test('iniciador: o duplo clique testa o backend, liga o WampServer e abre o site', () => {
+  const bat = read('Iniciar_StrongGym.bat');
+  assert.match(bat, /http:\/\/127\.0\.0\.1\/stronggym\/backend\/api\/index\.php\/health/);
+  assert.match(bat, /http:\/\/localhost\/stronggym\//);
+  assert.match(bat, /wampmanager\.exe/);
+  assert.ok([...bat].every(c => c.charCodeAt(0) < 128), 'o .bat não pode ter acentos (o cmd.exe baralha as linhas)');
+  assert.match(read('.gitattributes'), /\*\.bat text eol=crlf/);
+});

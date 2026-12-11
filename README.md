@@ -3,7 +3,9 @@
 StrongGym — PAP: app de ginásio (My Plan, leitor de comida, aulas, check-in, desafios, área de administração, PT/EN, modo claro/escuro).
 
 - **Site online:** <https://almeida394.github.io/stronggym/> (funciona sem servidor; os dados ficam no navegador)
-- **No computador:** WampServer (Apache + MySQL + PHP), em <http://localhost/stronggym/>
+- **No computador:** duplo clique em `Iniciar_StrongGym.bat` (liga o WampServer e abre <http://localhost/stronggym/>)
+
+> O endereço `localhost` só funciona neste computador e **só com o WampServer ligado** (ícone verde).
 
 ## Estrutura do projeto
 
@@ -29,11 +31,17 @@ stronggym/
 │   ├── database/schema.sql   Tabelas do MySQL
 │   └── config.php            Ligação ao MySQL (root sem palavra-passe, como no WampServer)
 ├── tests/                    Testes automáticos (npm test)
+├── Iniciar_StrongGym.bat     Liga o WampServer e abre o site (duplo clique)
 ├── index.html                Reencaminha para frontend/ (para o GitHub Pages)
 └── .htaccess                 Proteções do Apache
 ```
 
 ## Instalar no WampServer
+
+Com o WampServer instalado em `C:\wamp64`, basta o duplo clique em `Iniciar_StrongGym.bat`: cria a ligação em
+`www\stronggym` se faltar, liga o WampServer (o Windows pede permissão de administrador) e abre o site.
+
+Para fazer à mão:
 
 1. Liga o **WampServer** (ícone verde na barra de tarefas).
 2. Põe o projeto em `C:\wamp64\www\stronggym` — clonando o repositório para lá, ou criando uma ligação

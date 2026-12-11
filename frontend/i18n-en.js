@@ -556,6 +556,8 @@ Object.assign(SG.dict,{
 "Plano atualizado. Não foi efetuada qualquer cobrança.": "Plan updated. No charge was made.",
 "A base de dados MySQL não está a responder. Confirma no WampServer que o MySQL está ligado.": "The MySQL database is not responding. Check in WampServer that MySQL is running.",
 "O servidor está ocupado. Tenta novamente.": "The server is busy. Try again.",
+"Pedido inválido.": "Invalid request.",
+"O backend precisa do PHP 8.1 ou superior. No WampServer, escolhe uma versão mais recente do PHP.": "The backend needs PHP 8.1 or newer. In WampServer, choose a newer PHP version.",
 "Foram criadas demasiadas contas a partir deste dispositivo. Tenta novamente mais tarde.": "Too many accounts were created from this device. Try again later.",
 "Reserva cancelada.": "Booking cancelled.",
 "Treino concluído. Ganhaste 50 pontos!": "Workout complete. You earned 50 points!",

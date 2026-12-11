@@ -77,3 +77,10 @@ test('plano de treino atribuído pela administração aparece ao membro', async 
   assert.equal((await boss.act('admin.plan.assign', { memberId: m.user.id, title: 'X Y Z', exercises: [] })).status, 400);
   assert.equal((await boss.act('admin.plan.assign', { memberId: m.user.id, title: 'X Y Z', exercises: [{ name: 'A', sets: 0 }] })).status, 400);
 });
+
+test('plano de treino: repetições e descanso têm de ser texto ou número', async () => {
+  const boss = await admin();
+  const m = await member('listas');
+  const r = await boss.act('admin.plan.assign', { memberId: m.user.id, title: 'Treino X', exercises: [{ name: 'Agachamento', sets: 3, reps: [1, 2], rest: '60 s' }] });
+  assert.equal(r.status, 400, JSON.stringify(r.data));
+});

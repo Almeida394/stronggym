@@ -190,7 +190,7 @@ final class StrongGym
     private function record(string $kind, mixed $id): array
     {
         $query = $this->db->prepare('SELECT data FROM records WHERE kind = ? AND id = ?');
-        $query->execute([$kind, (string) $id]);
+        $query->execute([$kind, scalar_text($id)]);
         $data = $query->fetchColumn();
         need($data !== false, 'Registo não encontrado.', 404);
         return decode($data);
@@ -327,7 +327,7 @@ final class StrongGym
         if (str_starts_with($action, 'admin.')) {
             need(($user['role'] ?? '') === 'admin', 'Esta ação requer acesso de administração.', 403);
         }
-        $id = (string) ($data['id'] ?? '');
+        $id = scalar_text($data['id'] ?? '');
 
         switch ($action) {
             case 'account.update':
@@ -467,7 +467,7 @@ final class StrongGym
                 foreach ($exercises as $exercise) {
                     need(is_array($exercise), 'Exercício inválido.');
                     $valid[] = ['name' => text($exercise['name'] ?? null, 'Exercício', 2, 120), 'sets' => number($exercise['sets'] ?? null, 'Séries', 1, 20, true),
-                        'reps' => text((string) ($exercise['reps'] ?? ''), 'Repetições', 1, 50), 'rest' => text((string) ($exercise['rest'] ?? ''), 'Descanso', 1, 50)];
+                        'reps' => text(scalar_text($exercise['reps'] ?? ''), 'Repetições', 1, 50), 'rest' => text(scalar_text($exercise['rest'] ?? ''), 'Descanso', 1, 50)];
                 }
                 $plan = ['id' => new_id(8), 'title' => text($data['title'] ?? null, 'Título', 3, 120), 'subtitle' => text($data['subtitle'] ?? '', 'Descrição', 0, 300),
                     'trainer' => $user['name'], 'exercises' => $valid];
