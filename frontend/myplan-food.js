@@ -60,6 +60,7 @@ const MP_FOODS={
   seeds:{pt:'Sementes de abóbora',en:'Pumpkin seeds',n:[560,30,11,49],t:[],d:[]},
   chia:{pt:'Sementes de chia',en:'Chia seeds',n:[486,17,42,31],t:[],d:[]},
   honey:{pt:'Mel',en:'Honey',n:[304,0.3,82,0],t:['honey'],d:[]},
+  darkchoc:{pt:'Chocolate negro (70–85%)',en:'Dark chocolate (70–85%)',n:[600,10,20,48],t:[],d:[]},
   cocoa:{pt:'Cacau em pó sem açúcar',en:'Unsweetened cocoa',n:[230,20,58,14],t:[],d:[]},
   cinnamon:{pt:'Canela',en:'Cinnamon',n:[0,0,0,0],t:[],d:[]},
   oliveoil:{pt:'Azeite',en:'Olive oil',n:[884,0,0,100],t:[],d:[]},

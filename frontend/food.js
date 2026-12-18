@@ -283,7 +283,7 @@ function foodPage(){
   const diary=fdLoad(),todayKey=today();
   const todays=diary.filter(x=>x.date===todayKey);
   const dayKcal=todays.reduce((s,x)=>s+x.total.kcal,0);
-  let target=null;try{const mp=mpLoad();if(mp.profile&&mp.goalText)target=mpBuild(mp.profile,mp.goalText,mp.override,mpWhere(mp)).met;}catch(_){}
+  let target=null;try{const mp=mpLoad();if(mp.profile&&mp.goalText)target=mpPlan(mp,0).met;}catch(_){}
   const ai=fdAiOn(),loading=FD.aiStatus==='loading',conf={high:fdL('confiança alta','high confidence'),medium:fdL('confiança média','medium confidence'),low:fdL('confiança baixa: confirma a lista','low confidence: check the list')};
   const step2=FD.ai&&FD.aiStatus==='done'?[fdL('Confirma ou corrige','Check or correct'),fdL('Estas são as quantidades estimadas a partir da fotografia. Muda o que não estiver certo ou acrescenta o que faltar (um alimento por linha) e carrega em Recalcular.','These are the amounts estimated from the photo. Change anything that is not right or add what is missing (one food per line) and tap Recalculate.')]
     :ai?[fdL('Queres dar uma ajuda? (opcional)','Want to help? (optional)'),fdL('Não precisas de escrever nada. Se quiseres, escreve o nome do prato antes da foto (ex.: arroz de pato) ou, sem foto, um ingrediente por linha com a quantidade.','You do not need to type anything. If you like, write the dish name before taking the photo (e.g. duck rice) or, without a photo, one ingredient per line with the amount.')]

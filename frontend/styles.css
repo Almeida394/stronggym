@@ -48,6 +48,8 @@ dialog{width:min(620px,calc(100% - 32px));max-height:88vh;color:var(--text);back
 .mp-grid{grid-template-columns:repeat(3,1fr)}
 .mp-sex{grid-column:1/-1;border:0;padding:0;margin:0;display:flex;gap:12px;flex-wrap:wrap}
 .mp-sex legend{margin-bottom:8px;padding:0}
+.mp-sex.mp-days{min-width:0;width:100%;box-sizing:border-box;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.mp-sex.mp-days legend{grid-column:1/-1}.mp-sex.mp-days label{min-width:0;flex:none}.mp-days-note{margin:10px 0 14px}
+@media(max-width:560px){.mp-sex.mp-days{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .mp-sex label{flex:1;min-width:150px;cursor:pointer}
 .mp-sex input{position:absolute;opacity:0;width:1px;height:1px}
 .mp-sex span{display:block;text-align:center;padding:13px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);font-size:16px;color:var(--text)}
@@ -464,9 +466,15 @@ dialog .fd-install{margin-top:0}
 .plan-price span{display:block}
 
 /* Assistente de treino e nutrição */
+.mp-tweaks{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:var(--panel2);font-size:14px}.mp-tweaks .icon{width:18px;height:18px;color:var(--soft);flex:none}.mp-tweaks .btn{padding:6px 12px;font-size:13px;margin-left:auto}
 .as-chat{display:flex;flex-direction:column;gap:14px;padding:0;overflow:hidden}
 .as-thread{display:flex;flex-direction:column;gap:14px;padding:22px;min-height:320px;max-height:min(58vh,560px);overflow-y:auto;scroll-behavior:smooth}
 .as-msg{display:flex;gap:10px;max-width:100%}
+.as-col{display:flex;flex-direction:column;gap:10px;min-width:0;max-width:min(680px,88%)}.as-col .as-bubble{max-width:100%}
+.as-actions{display:flex;flex-wrap:wrap;gap:8px}
+.as-action{background:linear-gradient(100deg,#ff00ff,#c000db);color:#000;border:0;border-radius:999px;padding:9px 16px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
+.as-action:hover,.as-action:focus-visible{filter:brightness(1.12);outline:2px solid var(--soft);outline-offset:2px}
+.as-mode{display:flex;gap:10px;align-items:flex-start;margin:18px 22px 0;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--panel2);font-size:14px;line-height:1.5}.as-mode .icon{width:18px;height:18px;flex:none;color:var(--soft);margin-top:2px}
 .as-user{justify-content:flex-end}
 .as-bot{align-items:flex-start}
 .as-avatar{flex:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#ff00ff,#7a00c8);display:grid;place-items:center}

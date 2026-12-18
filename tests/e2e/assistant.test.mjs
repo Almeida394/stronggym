@@ -58,24 +58,8 @@ async function ask(text) {
   })()`, `a resposta a "${text}"`);
 }
 
-const thread = () => page.eval(`[...document.querySelectorAll('.as-msg')].map(m => (m.classList.contains('as-user') ? 'U|' : 'A|') + m.innerText.trim())`);
-
-test('o menu tem o Assistente e a página começa com a saudação e as sugestões', async () => {
-  await register();
-  await resetFake();
-  assert.ok((await page.eval(`[...document.querySelectorAll('.sidebar .nav-link')].map(b => b.textContent.trim())`)).includes('Assistente'));
-  await page.click('Assistente');
-  await page.waitFor(`location.hash === '#assistant'`, 'a página do assistente');
-  await page.waitText('Pergunta-me o que quiseres');
-  assert.equal(await page.eval(`document.querySelectorAll('.as-idea').length`), 4);
-  assert.equal(await page.eval(`document.title`), 'Assistente · Strongym');
-  assert.equal(await page.eval(`document.querySelectorAll('[data-action="as-new"]').length`), 0, 'sem conversa não há "Nova conversa"');
-  assert.equal((await fakeRequests()).length, 0, 'abrir a página não gasta pedidos');
-});
-
-test('uma sugestão envia a pergunta e a resposta aparece; o assistente recebe o resumo do My Plan', async () => {
-  await register();
-  // My Plan: dados, local e objetivo
+/** Cria o My Plan pela interface (dados, local e objetivo). */
+async function createPlan(goal = 'quero perder peso, sou iniciante, no ginásio', days = 3) {
   await page.goto(SITE + '#my_plan');
   await page.waitText('Vamos conhecer-te');
   await page.fill('height', '178');
@@ -85,26 +69,52 @@ test('uma sugestão envia a pergunta e a resposta aparece; o assistente recebe o
   await page.waitText('Onde vais treinar?');
   await page.submit('form[data-form="myplan.place"]');
   await page.waitText('Qual é o teu objetivo?');
-  await page.fill('goal', 'quero perder peso, sou vegetariano e alérgico a amendoim, 3 dias por semana');
+  await page.eval(`document.querySelector('input[name="days"][value="${days}"]').click()`);
+  await page.fill('goal', goal);
   await page.submit('form[data-form="myplan.goal"]');
   await page.waitText('O teu plano está pronto');
+}
+/** Põe o assistente em modo básico (sem IA), como num servidor sem chave. */
+const basicMode = () => page.eval(`state.assistantAi = false; render();`);
+/** Pergunta e espera pela resposta, venha da IA ou do modo básico. */
+const botCount = () => page.eval(`document.querySelectorAll('.as-msg.as-bot').length`);
+const thread = () => page.eval(`[...document.querySelectorAll('.as-msg')].map(m => (m.classList.contains('as-user') ? 'U|' : 'A|') + m.innerText.trim())`);
 
+test('o menu tem o Assistente e a página começa com a saudação e as sugestões', async () => {
+  await register();
+  await resetFake();
+  assert.ok((await page.eval(`[...document.querySelectorAll('.sidebar .nav-link')].map(b => b.textContent.trim())`)).includes('Assistente'));
+  await page.click('Assistente');
+  await page.waitFor(`location.hash === '#assistant'`, 'a página do assistente');
+  await page.waitText('Posso tornar saudável uma refeição que te apetece');
+  assert.equal(await page.eval(`document.querySelectorAll('.as-idea').length`), 6);
+  assert.equal(await page.eval(`document.title`), 'Assistente · Strongym');
+  assert.equal(await page.eval(`document.querySelectorAll('[data-action="as-new"]').length`), 0, 'sem conversa não há "Nova conversa"');
+  assert.equal((await fakeRequests()).length, 0, 'abrir a página não gasta pedidos');
+});
+
+test('uma sugestão envia a pergunta e a resposta da IA aparece; o assistente recebe o My Plan, com os treinos e as refeições, e traz botões para o ajustar', async () => {
+  await register();
+  await createPlan('quero perder peso, sou vegetariano e alérgico a amendoim', 3);
   await resetFake();
   await openAssistant();
-  await page.click('Que treino posso fazer hoje?');
+  await page.click('Melhora o meu plano de treino');
   await page.waitFor(`document.querySelectorAll('.as-msg').length === 2 && !document.querySelector('.as-typing')`, 'a resposta à sugestão');
   const messages = await thread();
-  assert.ok(messages.some(m => m === 'U|Que treino posso fazer hoje?'));
-  assert.ok(messages.some(m => m === 'A|Resposta de teste: Que treino posso fazer hoje?'));
+  assert.ok(messages.some(m => m === 'U|Melhora o meu plano de treino'));
+  assert.ok(messages.some(m => m.startsWith('A|Resposta de teste: Melhora o meu plano de treino')), 'a resposta da IA (seguida dos botões)');
   assert.equal(await page.eval(`document.querySelectorAll('.as-idea').length`), 0, 'as sugestões desaparecem depois da primeira pergunta');
-
+  assert.ok(await page.eval(`document.querySelectorAll('.as-action').length`) >= 3, 'a resposta traz botões para ajustar o plano');
   const [sent] = await fakeRequests();
-  assert.deepEqual(sent.body.messages, [{ role: 'user', content: 'Que treino posso fazer hoje?' }]);
+  assert.deepEqual(sent.body.messages, [{ role: 'user', content: 'Melhora o meu plano de treino' }]);
   assert.match(sent.body.system, /- Objetivo: Perder peso/);
   assert.match(sent.body.system, /- Dieta: Vegetariano/);
   assert.match(sent.body.system, /- Alergias e intolerâncias: amendoim/);
   assert.match(sent.body.system, /- Altura: 178 cm/);
   assert.match(sent.body.system, /- Calorias diárias do plano: \d{4} kcal/);
+  assert.match(sent.body.system, /- Treino 1: Segunda-feira: .+ \(Ginásio\)\. .+\d×/);
+  assert.match(sent.body.system, /- Treino 3: Sexta-feira: /);
+  assert.match(sent.body.system, /- Refeição 1: Pequeno-almoço \d\d:\d\d: cerca de \d+ kcal e \d+ g de proteína/);
   assert.ok(sent.headers['x-api-key'].startsWith('sk-ant-teste-'), 'a chave segue do servidor, não do navegador');
   const pageSource = await page.eval(`document.documentElement.outerHTML + JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage))`);
   assert.ok(!pageSource.includes(sent.headers['x-api-key']), 'a chave nunca chega ao navegador');
@@ -192,7 +202,7 @@ test('a conversa fica ao recarregar a página; "Nova conversa" apaga-a', async (
   await page.waitText('Resposta de teste: segunda pergunta');
   await page.click('Nova conversa');
   await page.waitFor(`document.querySelectorAll('.as-msg').length === 1`, 'a conversa vazia');
-  assert.equal(await page.eval(`document.querySelectorAll('.as-idea').length`), 4);
+  assert.equal(await page.eval(`document.querySelectorAll('.as-idea').length`), 6);
   await page.reload();
   await page.waitFor(`document.querySelector('#as-input')`, 'a página recarregada');
   assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 0, 'continua vazia depois de recarregar');
@@ -235,7 +245,7 @@ test('em inglês: ecrã, sugestões e pedido com lang "en"; o idioma pode mudar 
   await openAssistant();
   await ask('pergunta em português');
   await page.click('button[data-action="toggle-lang"]');
-  await page.waitText('Ask about training and nutrition');
+  await page.waitText('Talk to your fitness and nutrition assistant');
   assert.equal(await page.eval(`document.querySelector('.page-heading h1').innerText`), 'Assistant.');
   assert.equal(await page.eval(`document.querySelector('#as-input').placeholder`), 'Write your question…');
   assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 1, 'a conversa continua');
@@ -244,21 +254,7 @@ test('em inglês: ecrã, sugestões e pedido com lang "en"; o idioma pode mudar 
   assert.equal((await fakeRequests())[0].body.system.includes('Reply in English.'), true);
   assert.equal(await page.eval(`document.title`), 'Assistant · Strongym');
   await page.click('button[data-action="toggle-lang"]');
-  await page.waitText('Tira dúvidas de treino e alimentação');
-});
-
-test('sem chave no servidor: o membro vê que não está disponível e a equipa vê como ligar', async () => {
-  const name = await register();
-  await openAssistant();
-  await page.eval(`state.assistantAi = false; render();`);
-  await page.waitText('O assistente ainda não está ligado');
-  assert.equal(await page.eval(`!!document.querySelector('#as-input')`), false);
-  assert.ok(!(await page.text()).includes('ANTHROPIC_API_KEY'), 'o membro não vê instruções de configuração');
-  fixture('promote', name);
-  await page.reload();
-  await page.waitFor(`typeof state === 'object' && state && state.user.role === 'admin'`, 'a conta de administrador');
-  await page.eval(`location.hash = '#assistant'; state.assistantAi = false; render();`);
-  await page.waitText('ANTHROPIC_API_KEY=sk-ant-…');
+  await page.waitText('Fala com o teu assistente de fitness e nutrição');
 });
 
 test('no telemóvel: sem barra de deslocamento lateral e com a caixa de texto utilizável', async () => {
@@ -357,13 +353,17 @@ test('site online: erros da API passam pelo servidor intermédio como mensagens 
   });
 });
 
-test('site online sem servidor intermédio configurado: o separador aparece mas explica que não está disponível', async () => {
+test('site online sem servidor intermédio configurado: o assistente funciona em modo básico, sem IA e sem rede', async () => {
   await onlineMode('', async () => {
     assert.ok((await page.eval(`[...document.querySelectorAll('.sidebar .nav-link')].map(b => b.textContent.trim())`)).includes('Assistente'));
     await page.eval(`location.hash = '#assistant'`);
-    await page.waitText('O assistente ainda não está ligado');
-    assert.equal(await page.eval(`!!document.querySelector('#as-input')`), false);
+    await page.waitFor(`document.querySelector('#as-input') && document.querySelector('.as-mode')`, 'o assistente em modo básico');
+    assert.match(await page.eval(`document.querySelector('.as-mode').innerText`), /Modo básico/);
     assert.ok(!(await page.text()).includes('STRONGGYM_ASSISTANT_URL'), 'os clientes não veem instruções de configuração');
+    await resetFake();
+    await ask('tenho vontade de comer pizza');
+    assert.match((await thread()).at(-1), /Pizza, versão saudável/);
+    assert.equal((await fakeRequests()).length, 0, 'nada foi para a IA');
   });
 });
 
@@ -452,4 +452,164 @@ test('site online: o dono regista-se com o seu nome e a sua palavra-passe e vê 
     await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
     await page.eval(`localStorage.removeItem('stronggym-online-v2')`);
   }
+});
+
+/* ---------- o que o cliente pediu: refeições saudáveis e melhorar o treino ---------- */
+
+test('modo básico: pede uma refeição que te apetece e recebe uma versão saudável, com quantidades para as tuas metas e alergias', async () => {
+  await register();
+  await createPlan('quero ganhar massa muscular, sou vegano, alérgico a soja', 4);
+  await openAssistant();
+  await basicMode();
+  await resetFake();
+  await ask('Tenho vontade de comer pizza');
+  const reply = (await thread()).at(-1);
+  assert.match(reply, /Pizza, versão saudável: Pizza de pita com grão-de-bico e legumes/, 'vegano sem soja: grão-de-bico, não tofu');
+  assert.match(reply, /Cabe nas tuas metas: ≈ \d+ kcal e \d+ g de proteína/);
+  assert.match(reply, /Ingredientes/);
+  assert.match(reply, /Grão-de-bico cozido — \d+ g/);
+  assert.match(reply, /Como fazer/);
+  assert.match(reply, /Porque é melhor/);
+  const ingredients = reply.split('Ingredientes')[1].split('Como fazer')[0];
+  assert.doesNotMatch(ingredients, /Tofu|Queijo|Mozarela|Frango|\bOvo|Claras|Leite|Iogurte|soja/i, 'nada que um vegano alérgico a soja não possa comer');
+  assert.equal((await fakeRequests()).length, 0, 'tudo no modo básico, sem IA');
+  await page.click('Outra versão');
+  await page.waitFor(`document.querySelectorAll('.as-msg.as-bot').length === 2 && !document.querySelector('.as-typing')`, 'outra versão');
+  await ask('quero um gelado');
+  assert.match((await thread()).at(-1), /Gelado, versão saudável: Gelado de banana, frutos vermelhos e proteína/);
+  await ask('apetece-me um hambúrguer');
+  assert.match((await thread()).at(-1), /Hambúrguer de feijão e aveia/);
+});
+
+test('modo básico: pede "melhora o meu plano de treino", carrega num botão e o My Plan muda; desfazer repõe-no', async () => {
+  await register();
+  await createPlan('quero perder peso, sou iniciante, no ginásio', 3);
+  await openAssistant();
+  await basicMode();
+  await ask('Melhora o meu plano de treino');
+  const review = (await thread()).at(-1);
+  assert.match(review, /O teu plano agora: 3 treinos por semana/);
+  assert.match(review, /O que eu mudava/);
+  const labels = await page.eval(`[...document.querySelectorAll('.as-action')].map(b => b.innerText.trim())`);
+  assert.ok(labels.includes('Mais 1 dia de treino'), JSON.stringify(labels));
+  assert.ok(labels.includes('Passar para treino em casa'));
+  await page.click('Mais 1 dia de treino');
+  await page.waitFor(`[...document.querySelectorAll('.as-msg.as-bot')].some(m => m.innerText.includes('Feito! Ajustei o teu My Plan'))`, 'o ajuste');
+  assert.match((await thread()).at(-1), /treinos por semana: 3 → 4/);
+  // o My Plan mostra 4 treinos e diz que foi o assistente
+  await page.eval(`location.hash = '#my_plan'`);
+  await page.waitText('Ajustado pelo assistente');
+  assert.match(await page.text(), /Ajustado pelo assistente: 4 treinos por semana/);
+  assert.equal(await page.eval(`document.querySelectorAll('.mp-week .mp-day').length`), 4, 'o plano tem 4 treinos');
+  // voltar e desfazer
+  await page.eval(`location.hash = '#assistant'`);
+  await page.waitFor(`document.querySelector('.as-action')`, 'os botões continuam lá');
+  await page.click('Desfazer');
+  await page.waitFor(`[...document.querySelectorAll('.as-msg.as-bot')].some(m => m.innerText.includes('Desfeito'))`, 'desfazer');
+  await page.eval(`location.hash = '#my_plan'`);
+  await page.waitFor(`!document.body.innerText.includes('Ajustado pelo assistente') && document.querySelectorAll('.mp-week .mp-day').length === 3`, 'o plano original');
+  // pedido escrito e o botão "Repor o plano original" do My Plan
+  await page.eval(`location.hash = '#assistant'`);
+  await page.waitFor(`document.querySelector('#as-input')`, 'o assistente');
+  await ask('quero treinar 5 dias por semana e foco em glúteos');
+  assert.match((await thread()).at(-1), /treinos por semana: 3 → 5/);
+  assert.match((await thread()).at(-1), /foco em glúteos/);
+  await page.eval(`location.hash = '#my_plan'`);
+  await page.waitText('Repor o plano original');
+  assert.equal(await page.eval(`document.querySelectorAll('.mp-week .mp-day').length`), 5);
+  await page.click('Repor o plano original');
+  await page.waitFor(`!document.body.innerText.includes('Ajustado pelo assistente') && document.querySelectorAll('.mp-week .mp-day').length === 3`, 'o plano original reposto');
+});
+
+test('com a IA ligada, um pedido de treino é feito no My Plan e a resposta sobre o plano traz botões que funcionam', async () => {
+  await register();
+  await createPlan('quero ganhar massa muscular, sou intermédio, no ginásio', 3);
+  await openAssistant();
+  await resetFake();
+  await ask('quero treinar 4 dias por semana');
+  assert.match((await thread()).at(-1), /^A\|Feito! Ajustei o teu My Plan/);
+  assert.equal((await fakeRequests()).length, 0, 'o ajuste fez-se sem gastar a IA');
+  await ask('Melhora o meu plano de treino');
+  assert.equal((await fakeRequests()).length, 1, 'esta foi para a IA');
+  assert.match((await thread()).at(-1), /Resposta de teste: Melhora o meu plano de treino/);
+  const before = await page.eval(`JSON.parse(localStorage.getItem(mpKey())).tweaks.focus || []`);
+  const label = await page.eval(`[...document.querySelectorAll('.as-action')].map(b => b.innerText.trim()).find(t => t.startsWith('Foco em'))`);
+  assert.ok(label, 'há um botão de foco');
+  await page.click(label);
+  await page.waitFor(`[...document.querySelectorAll('.as-msg.as-bot')].some(m => m.innerText.includes('foco em'))`, 'o foco aplicado');
+  const after = await page.eval(`JSON.parse(localStorage.getItem(mpKey())).tweaks.focus`);
+  assert.ok(after.length > before.length, `${before} -> ${after}`);
+});
+
+test('modo básico: as dúvidas de ginásio e nutrição têm resposta e a conversa aguenta português e inglês', async () => {
+  await register();
+  await createPlan();
+  await openAssistant();
+  await basicMode();
+  for (const [question, answer] of [['Como perco a barriga?', /Não é possível escolher de onde se perde gordura/], ['Quanta proteína devo comer?', /No teu plano são \d+ g por dia/],
+    ['Devo tomar creatina?', /mais estudados/], ['Quanto descanso entre séries?', /2 a 3 minutos/], ['Estou sem motivação', /hábito/]]) {
+    await ask(question);
+    assert.match((await thread()).at(-1), answer, question);
+  }
+  await ask('qual é a capital da França?');
+  assert.match((await thread()).at(-1), /Ainda não percebi bem esse pedido \(estou no modo básico, sem IA\)/);
+  await page.click('button[data-action="toggle-lang"]');
+  await page.waitText('Talk to your fitness and nutrition assistant');
+  await ask('I really want a burger');
+  assert.match((await thread()).at(-1), /Burger, healthy version/);
+  assert.match(await page.eval(`document.querySelector('.as-mode').innerText`), /Basic mode/);
+});
+
+test('as respostas com botões cabem no telemóvel, sem barra lateral e com os botões utilizáveis', async () => {
+  await register();
+  await createPlan();
+  await openAssistant();
+  await basicMode();
+  await page.viewport(375, 812, true);
+  try {
+    await page.goto(SITE + '#assistant');
+    await page.waitFor(`document.querySelector('#as-input')`, 'o assistente no telemóvel');
+    await ask('Melhora o meu plano de treino');
+    await ask('Tenho vontade de comer pizza');
+    const info = await page.eval(`(() => {
+      const actions = [...document.querySelectorAll('.as-action')];
+      return { fits: document.documentElement.scrollWidth <= window.innerWidth, buttons: actions.length,
+        clipped: actions.filter(b => b.getBoundingClientRect().right > window.innerWidth + 1 || b.getBoundingClientRect().height < 30).map(b => b.innerText),
+        bubble: [...document.querySelectorAll('.as-bubble')].every(b => b.getBoundingClientRect().right <= window.innerWidth + 1),
+        mode: !!document.querySelector('.as-mode') };
+    })()`);
+    assert.equal(info.fits, true, 'sem scroll horizontal');
+    assert.ok(info.buttons >= 1);
+    assert.deepEqual(info.clipped, []);
+    assert.equal(info.bubble, true);
+    assert.equal(info.mode, true);
+  } finally {
+    await page.viewport(1280, 900, false);
+  }
+});
+
+test('o assistente ajusta os treinos por semana por cima da escolha do cliente, e mudar a escolha no My Plan manda de novo', async () => {
+  await register();
+  await createPlan('quero perder peso, sou iniciante, no ginásio', 3);
+  await openAssistant();
+  await basicMode();
+  await ask('quero treinar 5 dias por semana');
+  assert.match((await thread()).at(-1), /treinos por semana: 3 → 5/);
+  await page.eval(`location.hash = '#my_plan'`);
+  await page.waitText('Ajustado pelo assistente');
+  assert.equal(await page.eval(`document.querySelectorAll('.mp-week .mp-day').length`), 5);
+  assert.equal(await page.eval(`document.querySelector('#mp-days').value`), '5');
+  // o cliente muda os treinos no My Plan: a escolha dele passa a mandar e o aviso do assistente desaparece
+  await page.eval(`(() => { const s = document.querySelector('#mp-days'); s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.waitFor(`document.querySelectorAll('.mp-week .mp-day').length === 2`, 'o plano com 2 treinos');
+  assert.ok(!(await page.text()).includes('Ajustado pelo assistente'), 'sem ajustes do assistente');
+  // "Repor o plano original" volta à escolha do cliente, nunca ao texto do objetivo
+  await page.eval(`location.hash = '#assistant'`);
+  await page.waitFor(`document.querySelector('#as-input')`, 'o assistente');
+  await ask('quero um treino mais difícil');
+  await page.eval(`location.hash = '#my_plan'`);
+  await page.waitText('Repor o plano original');
+  await page.click('Repor o plano original');
+  await page.waitFor(`!document.body.innerText.includes('Ajustado pelo assistente')`, 'o plano original');
+  assert.equal(await page.eval(`document.querySelectorAll('.mp-week .mp-day').length`), 2, 'a escolha do cliente fica');
 });

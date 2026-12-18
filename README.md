@@ -97,18 +97,39 @@ O reconhecimento usa o Claude (API da Anthropic). O modelo, as instruções e o 
   navegador) pode guardá-la no próprio dispositivo, no leitor de comida, e as fotografias seguem desse dispositivo para a
   Anthropic. Os restantes clientes escrevem os ingredientes.
 
+## My Plan: treinos por semana
+
+No passo do objetivo, cada cliente **diz quantos treinos faz por semana** (2 a 6, obrigatório) e o plano de treino, as calorias
+e as refeições ajustam-se a esse número. A escolha vale mais do que o que o cliente escreveu no objetivo. Mais tarde pode
+**mudar quando quiser**, no seletor "Treinos por semana" do plano (ou em "Mudar objetivo"), e o plano ajusta-se logo. O
+assistente também pode ajustar os dias por cima da escolha, e "Repor o plano original" volta sempre à escolha do cliente.
+
 ## Assistente de treino e nutrição
 
-No menu **Assistente** (no computador, no telemóvel e nas apps), o cliente conversa com o Claude sobre exercícios, treinos
-em casa e no ginásio, refeições, calorias, proteína e recuperação. Com cada pergunta segue um resumo do cliente tirado do
-My Plan (objetivo, nível, dieta, alergias, calorias e proteína do plano, peso), porque o My Plan fica guardado no navegador.
+No menu **Assistente** (no computador, no telemóvel e nas apps) o cliente fala com um assistente de fitness e nutrição:
+
+- **Refeições que apetecem:** "tenho vontade de comer pizza" (ou hambúrguer, gelado, bolo, bacalhau à Brás, francesinha, kebab,
+  sushi… são 25 vontades) e ele faz uma **versão saudável**, com ingredientes e quantidades ajustadas às calorias e à proteína
+  do plano do cliente, e respeitando a dieta e as alergias. "Outra versão" mostra uma alternativa.
+- **Melhorar o plano de treino, em casa ou no ginásio:** "melhora o meu plano" analisa o My Plan (dias, séries por músculo,
+  duração, nível) e propõe mudanças com **botões que o ajustam** (mais um dia, foco em glúteos, passar para casa, treino mais
+  exigente…). Também se pode pedir por escrito ("quero 4 dias por semana", "foco em braços", "treinos de 30 minutos"). O
+  My Plan mostra "Ajustado pelo assistente", com o botão "Repor o plano original", e o assistente tem "Desfazer".
+- **Dúvidas de ginásio e nutrição:** proteína, calorias, descanso, suplementos, técnica, lesões, perder barriga, ganhar músculo…
+
+Funciona de duas maneiras, sempre sem ficar parado à espera de nada:
+
+- **Modo básico (sem IA):** é o que há por omissão. Responde às vontades, ao plano de treino e às cerca de 40 dúvidas mais
+  comuns com o motor do My Plan, em português e inglês, sem chave, sem servidor e sem custos.
+- **Com a IA (Claude):** responde a **qualquer pergunta**, e recebe o plano de treino e as refeições do cliente para os
+  melhorar. Os pedidos que mudam o plano de treino continuam a fazer-se no My Plan, com ou sem IA.
 
 - **Segurança:** a chave nunca sai de um servidor. O servidor valida tudo o que vem do site (formato, tamanho e só campos
   conhecidos no resumo do cliente, numa linha cada um), fixa o modelo e o tamanho da resposta, e limita a 30 mensagens por
   hora por pessoa. A resposta é mostrada como texto, nunca como HTML. As regras do assistente (só treino e nutrição, sem
   diagnósticos nem dietas extremas, respeita alergias) estão em `backend/assistant-ai.json`.
 - **Privacidade:** a conversa fica só na janela do navegador (`sessionStorage`) e apaga-se ao terminar a sessão.
-- **Dois caminhos, o mesmo assistente:**
+- **Ligar a IA (opcional):**
   - **Com o backend (WampServer):** escreve `ANTHROPIC_API_KEY=sk-ant-...` no `.env` (a mesma chave do leitor de comida) e
     recarrega a página. Para trocar o modelo: `STRONGGYM_ASSISTANT_MODEL=claude-haiku-5-5` (mais barato).
   - **Site online (GitHub Pages), telemóvel e apps:** não há servidor PHP, por isso o site fala com um **servidor intermédio**

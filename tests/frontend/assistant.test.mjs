@@ -13,7 +13,7 @@ function loadAssistant({ lang = 'pt', user = { id: 'u1', role: 'member' }, assis
   const fetches = [];
   const renders = { count: 0 };
   const context = vm.createContext({
-    SG, console, Intl, localStorage: memoryStorage(), sessionStorage: memoryStorage(),
+    SG, console, Intl, setTimeout, localStorage: memoryStorage(), sessionStorage: memoryStorage(),
     state: { user, assistantAi, progress: [] },
     e: escapeHtml,
     icon: name => `<i data-icon="${name}"></i>`,
@@ -27,9 +27,12 @@ function loadAssistant({ lang = 'pt', user = { id: 'u1', role: 'member' }, assis
   context.__fetch = fetchImpl ?? (async () => new Response(JSON.stringify({ reply: 'Resposta do servidor intermédio' }), { status: 200 }));
   context.window = context;
   context.STRONGGYM_ASSISTANT_URL = url;
-  vm.runInContext(read('frontend/myplan.js') + '\n' + read('frontend/myplan-food.js') + '\n' + read('frontend/assistant.js')
-    + '\n;this.AS = AS; this.mpKey = mpKey; this.asOn = asOn;', context);
-  return Object.assign(context, { calls, renders, fetches });
+  const navigations = [];
+  context.navigate = route => navigations.push(route);
+  vm.runInContext(read('frontend/myplan.js') + '\n' + read('frontend/myplan-food.js') + '\n' + read('frontend/assistant-local.js') + '\n' + read('frontend/assistant.js')
+    + '\n;this.AS = AS; this.mpKey = mpKey; this.mpLoad = mpLoad; this.asOn = asOn; this.asRoute = asRoute; this.alReply = alReply; this.alApply = alApply; this.alAct = alAct;', context);
+  context.AS.delay = 0;
+  return Object.assign(context, { calls, renders, fetches, navigations });
 }
 
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -82,6 +85,18 @@ test('sem My Plan não há resumo; com My Plan o resumo tem o objetivo, a dieta,
   assert.deepEqual([c.age, c.sex, c.height, c.weight], [25, 'm', 178, 80]);
   assert.ok(c.kcal > 2000 && c.kcal < 4500, `kcal ${c.kcal}`);
   assert.ok(c.protein >= 100 && c.protein <= 250, `proteína ${c.protein}`);
+});
+
+test('o resumo inclui os treinos e as refeições do My Plan para o assistente os poder melhorar', () => {
+  const ctx = loadAssistant();
+  savePlan(ctx);
+  const c = plain(ctx.asContext());
+  assert.equal(c.training.length, 4, 'um por dia de treino');
+  assert.match(c.training[0], /^Segunda-feira: .+ \((Ginásio|Casa)\)\. .+\d×/);
+  assert.ok(c.training.every(t => t.length > 30 && !t.includes('\n')));
+  assert.ok(c.meals.length >= 3 && c.meals.length <= 6);
+  assert.match(c.meals[0], /^Pequeno-almoço \d\d:\d\d: cerca de \d+ kcal e \d+ g de proteína$/);
+  assert.ok(!c.training.join(' ').includes('undefined'));
 });
 
 test('o resumo vai sempre em português, mesmo com o site em inglês, e o último peso registado tem prioridade', () => {
@@ -153,7 +168,8 @@ test('texto vazio, só espaços, assistente desligado ou mensagem enorme não en
   assert.equal(ctx.AS.messages.length, 0);
   const off = loadAssistant({ assistantAi: false });
   await off.asSend('olá');
-  assert.equal(off.calls.length, 0);
+  assert.equal(off.calls.length, 0, 'sem IA não há pedidos à API');
+  assert.equal(off.AS.messages.length, 2, 'mas o modo básico responde');
 });
 
 test('enquanto espera a resposta, uma segunda mensagem é ignorada', async () => {
@@ -255,8 +271,9 @@ test('o ecrã: saudação, sugestões e formulário; depois da primeira mensagem
   let html = ctx.assistantPage();
   assert.match(html, /data-form="assistant\.send"/);
   assert.match(html, /<textarea id="as-input" name="text" rows="2" maxlength="2000" required/);
-  assert.equal((html.match(/data-action="as-suggest"/g) || []).length, 4);
+  assert.equal((html.match(/data-action="as-suggest"/g) || []).length, 6);
   assert.match(html, /Olá! Sou o assistente de treino e nutrição/);
+  assert.match(html, /tornar saudável uma refeição que te apetece, melhorar o teu plano de treino/);
   assert.doesNotMatch(html, /data-action="as-new"/, 'sem conversa não há "Nova conversa"');
   assert.match(html, /não substituem um médico/);
 
@@ -292,15 +309,19 @@ test('o rascunho escrito não se perde quando o ecrã é desenhado de novo', () 
   assert.match(ctx.assistantPage(), /<textarea[^>]*>a minha &quot;pergunta&quot; &lt;a&gt;<\/textarea>/);
 });
 
-test('com o assistente desligado: a equipa vê como o ligar, os membros só veem que não está disponível', () => {
+test('sem IA o assistente continua a funcionar em modo básico: a equipa vê como ligar a IA, os membros só o aviso do modo', () => {
   const admin = loadAssistant({ assistantAi: false, user: { id: 'a', role: 'admin' } }).assistantPage();
+  assert.match(admin, /Modo básico/);
   assert.match(admin, /ANTHROPIC_API_KEY=sk-ant-…/);
   assert.match(admin, /\.env/);
-  assert.doesNotMatch(admin, /<textarea/);
+  assert.match(admin, /<textarea/, 'o chat está lá');
+  assert.equal((admin.match(/data-action="as-suggest"/g) || []).length, 6);
   const member = loadAssistant({ assistantAi: false }).assistantPage();
-  assert.doesNotMatch(member, /ANTHROPIC_API_KEY|\.env/);
-  assert.match(member, /ainda não está disponível/);
-  assert.doesNotMatch(member, /<textarea/);
+  assert.match(member, /Modo básico/);
+  assert.match(member, /torno saudáveis as refeições que te apetecem/);
+  assert.doesNotMatch(member, /ANTHROPIC_API_KEY|\.env|STRONGGYM_ASSISTANT_URL/);
+  assert.match(member, /<textarea/);
+  assert.doesNotMatch(loadAssistant({ assistantAi: true }).assistantPage(), /Modo básico/, 'com a IA ligada não há aviso');
 });
 
 test('o ecrã em inglês', () => {
@@ -320,7 +341,7 @@ test('app.js: separador no menu em todo o lado (também online), barra do telem�
   assert.doesNotMatch(app, /route==='assistant'&&isDemo/, 'online #assistant já não volta ao painel');
   assert.match(app, /function bottomNav\(\)\{const items=\[[^\n]*\['assistant','message','Assistente'\]\]/, 'o telemóvel tem o Assistente na barra de baixo');
   assert.match(app, /assistant:assistantPage/);
-  assert.match(app, /case'as-new':case'as-retry':case'as-suggest':asHandleAction\(action,el\)/);
+  assert.match(app, /case'as-new':case'as-retry':case'as-suggest':case'as-do':asHandleAction\(action,el\)/);
   assert.match(app, /action==='assistant\.send'\)\{asHandleSubmit\(p\)/);
   assert.match(app, /ev\.target\.id==='as-input'\)AS\.draft=ev\.target\.value/);
   assert.match(app, /function resetTransient\(\)\{if\(typeof asReset==='function'\)asReset\(\)/);
@@ -410,15 +431,18 @@ test('online: "Tentar de novo" repete o pedido ao servidor intermédio sem dupli
   assert.deepEqual(plain(ctx.AS.messages).map(m => m.content), ['olá', 'Agora sim']);
 });
 
-test('online: o ecrã mostra o chat quando há servidor intermédio e, sem ele, explica como ligar (só à equipa)', () => {
-  assert.match(loadAssistant({ demo: true, url: PROXY }).assistantPage(), /data-form="assistant\.send"/);
+test('online: com servidor intermédio há IA; sem ele funciona o modo básico e a equipa vê como ligar a IA', () => {
+  const withProxy = loadAssistant({ demo: true, url: PROXY }).assistantPage();
+  assert.match(withProxy, /data-form="assistant\.send"/);
+  assert.doesNotMatch(withProxy, /Modo básico/);
   const admin = loadAssistant({ demo: true, url: '', user: { id: 'a', role: 'admin' } }).assistantPage();
+  assert.match(admin, /Modo básico/);
   assert.match(admin, /STRONGGYM_ASSISTANT_URL/);
   assert.match(admin, /assistant-proxy/);
-  assert.doesNotMatch(admin, /<textarea/);
+  assert.match(admin, /<textarea/);
   const member = loadAssistant({ demo: true, url: '' }).assistantPage();
   assert.doesNotMatch(member, /STRONGGYM_ASSISTANT_URL|assistant-proxy|\.env/);
-  assert.match(member, /ainda não está disponível/);
+  assert.match(member, /<textarea/);
   const server = loadAssistant({ demo: false, assistantAi: false, user: { id: 'a', role: 'admin' } }).assistantPage();
   assert.match(server, /ANTHROPIC_API_KEY=sk-ant-…/, 'com o backend a nota continua a falar do .env');
   assert.doesNotMatch(server, /STRONGGYM_ASSISTANT_URL/);
@@ -436,4 +460,165 @@ test('config.js: o endereço do servidor intermédio é público, vem vazio e po
   const preset = { STRONGGYM_ASSISTANT_URL: PROXY };
   vm.runInContext(config, vm.createContext({ window: preset, location: { hostname: 'x.github.io', protocol: 'https:', href: 'https://x.github.io/' }, URL }));
   assert.equal(preset.STRONGGYM_ASSISTANT_URL, PROXY);
+});
+
+/* ---------- modo básico e botões no chat ---------- */
+
+const planText = 'quero perder 6 kg em 3 meses, 3 vezes por semana no ginásio, sou iniciante';
+const savedPlan = ctx => JSON.parse(ctx.localStorage.getItem(ctx.mpKey()));
+
+test('modo básico: a vontade tem resposta imediata, sem IA nem pedidos à rede, e fica guardada com os botões', async () => {
+  const ctx = loadAssistant({ assistantAi: false });
+  savePlan(ctx, planText);
+  await ctx.asSend('Tenho vontade de comer pizza');
+  assert.equal(ctx.calls.length, 0);
+  assert.equal(ctx.fetches.length, 0);
+  assert.equal(ctx.AS.messages.length, 2);
+  const reply = ctx.AS.messages[1];
+  assert.match(reply.content, /^\*\*Pizza, versão saudável:\*\* /);
+  assert.equal(reply.craving.id, 'pizza');
+  assert.equal(reply.actions[0].act, 'say:Outra versão, por favor');
+  assert.deepEqual(JSON.parse(ctx.sessionStorage.getItem('stronggym-assistant-u1'))[1].actions, plain(reply.actions), 'os botões sobrevivem ao recarregar a página');
+  assert.equal(ctx.AS.busy, false);
+});
+
+test('modo básico: "outra versão" muda de prato e a conversa lembra a vontade', async () => {
+  const ctx = loadAssistant({ assistantAi: false });
+  savePlan(ctx, planText);
+  await ctx.asSend('quero pizza');
+  const first = ctx.AS.messages[1].content.split('\n')[0];
+  await ctx.asSend('outra versão');
+  assert.notEqual(ctx.AS.messages[3].content.split('\n')[0], first);
+  assert.match(ctx.AS.messages[3].content, /tofu/i);
+});
+
+test('modo básico: sem servidor intermédio o site online também responde (nada vai para a rede)', async () => {
+  const ctx = loadAssistant({ demo: true, url: '' });
+  savePlan(ctx, planText);
+  await ctx.asSend('quanta proteína devo comer?');
+  assert.equal(ctx.fetches.length, 0);
+  assert.match(ctx.AS.messages[1].content, /1,4 a 2,0 g de proteína por kg/);
+});
+
+test('os botões só aparecem na última resposta e desaparecem enquanto espera', async () => {
+  const ctx = loadAssistant({ assistantAi: false });
+  savePlan(ctx, planText);
+  await ctx.asSend('melhora o meu plano de treino');
+  await ctx.asSend('quero pizza');
+  const html = ctx.assistantPage();
+  const buttons = [...html.matchAll(/data-action="as-do" data-i="(\d+)" data-n="(\d+)"/g)].map(m => Number(m[1]));
+  assert.ok(buttons.length > 0);
+  assert.ok(buttons.every(i => i === 3), 'só na última mensagem (a 4.ª): ' + buttons);
+  ctx.AS.busy = true;
+  assert.doesNotMatch(ctx.assistantPage(), /data-action="as-do"/);
+  ctx.AS.busy = false;
+  ctx.AS.messages.at(-1).actions = [{ label: 'A <b>"x"</b>', act: 'd+1' }];
+  assert.match(ctx.assistantPage(), />A &lt;b&gt;&quot;x&quot;&lt;\/b&gt;<\/button>/, 'a legenda do botão é escapada');
+});
+
+test('um botão aplica o ajuste ao My Plan, mostra a conversa e permite desfazer', async () => {
+  const ctx = loadAssistant({ assistantAi: false });
+  savePlan(ctx, planText);
+  await ctx.asSend('melhora o meu plano de treino');
+  const review = ctx.AS.messages.at(-1);
+  const index = review.actions.findIndex(a => a.act === 'd+1');
+  assert.ok(index >= 0, 'há um botão de mais um dia');
+  const reviewIndex = ctx.AS.messages.length - 1;
+  ctx.asHandleAction('as-do', { dataset: { i: String(reviewIndex), n: String(index) } });
+  const [asked, done] = ctx.AS.messages.slice(-2);
+  assert.deepEqual([asked.role, asked.content], ['user', review.actions[index].label], 'o clique aparece como pergunta do cliente');
+  assert.match(done.content, /^Feito! Ajustei o teu My Plan/);
+  assert.equal(savedPlan(ctx).tweaks.days, 4);
+  const undoIndex = done.actions.findIndex(a => a.act === 'undo');
+  ctx.asHandleAction('as-do', { dataset: { i: String(ctx.AS.messages.length - 1), n: String(undoIndex) } });
+  assert.match(ctx.AS.messages.at(-1).content, /Desfeito/);
+  assert.equal(savedPlan(ctx).tweaks?.days, undefined);
+  assert.equal(ctx.calls.length + ctx.fetches.length, 0);
+});
+
+test('os botões "Ver o plano" abrem o My Plan e "say:" envia a frase como pergunta', async () => {
+  const ctx = loadAssistant({ assistantAi: false });
+  savePlan(ctx, planText);
+  await ctx.asSend('quero pizza');
+  ctx.AS.messages.push({ role: 'assistant', content: 'x', actions: [{ label: 'Ver o plano', act: 'go:my_plan' }] });
+  ctx.asHandleAction('as-do', { dataset: { i: String(ctx.AS.messages.length - 1), n: '0' } });
+  assert.deepEqual(ctx.navigations, ['my_plan']);
+  const before = ctx.AS.messages.length;
+  ctx.asHandleAction('as-do', { dataset: { i: '1', n: '0' } });
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(ctx.AS.messages[before].role, 'user');
+  assert.match(ctx.AS.messages[before].content, /Outra versão/);
+  // botão que não existe ou índice inválido: nada acontece
+  const count = ctx.AS.messages.length;
+  for (const [i, n] of [['99', '0'], ['1', '99'], ['x', 'y'], ['0', '0']]) ctx.asHandleAction('as-do', { dataset: { i, n } });
+  assert.equal(ctx.AS.messages.length, count);
+});
+
+test('com a IA ligada: perguntas gerais e vontades vão para a IA; pedidos que mudam o plano fazem-se no My Plan sem a IA', async () => {
+  const ctx = loadAssistant({ assistantAi: true, reply: async () => ({ reply: 'Resposta da IA' }) });
+  savePlan(ctx, planText);
+  await ctx.asSend('Apetece-me um hambúrguer, faz uma versão saudável');
+  await ctx.asSend('como perco a barriga?');
+  assert.equal(ctx.calls.length, 2, 'as duas foram para a IA');
+  assert.deepEqual(plain(ctx.AS.messages).filter(m => m.role === 'assistant').map(m => m.content), ['Resposta da IA', 'Resposta da IA']);
+  await ctx.asSend('quero treinar 5 dias por semana');
+  assert.equal(ctx.calls.length, 2, 'o pedido de ajuste não foi para a IA');
+  assert.match(ctx.AS.messages.at(-1).content, /^Feito! Ajustei o teu My Plan/);
+  assert.equal(savedPlan(ctx).tweaks.days, 5);
+  assert.equal(ctx.asRoute('quero pizza'), 'ai');
+  assert.equal(ctx.asRoute('foco em glúteos'), 'local');
+  assert.equal(ctx.asRoute('treinar sem material em casa'), 'ai', 'perguntas não mudam o plano');
+});
+
+test('com a IA ligada: a resposta sobre melhorar o treino traz os botões que ajustam o My Plan', async () => {
+  const ctx = loadAssistant({ assistantAi: true, reply: async () => ({ reply: 'Sugiro mais um dia e mais volume de pernas.' }) });
+  savePlan(ctx, planText);
+  await ctx.asSend('Melhora o meu plano de treino');
+  const reply = ctx.AS.messages.at(-1);
+  assert.equal(reply.content, 'Sugiro mais um dia e mais volume de pernas.');
+  assert.ok(reply.actions.length >= 3, 'tem botões');
+  assert.ok(reply.actions.every(a => /^(d[+-]1|lvl[+-]1|min:\d+|focus:\w+|place:(home|gym))$/.test(a.act)));
+  await ctx.asSend('Como perco a barriga?');
+  assert.equal(ctx.AS.messages.at(-1).actions, undefined, 'outras respostas não têm botões');
+  const noPlan = loadAssistant({ assistantAi: true });
+  await noPlan.asSend('Melhora o meu plano de treino');
+  assert.ok(!noPlan.AS.messages.at(-1).actions || noPlan.AS.messages.at(-1).actions.every(a => a.act === 'go:my_plan'));
+});
+
+test('o que segue para a IA é só o papel e o texto: sem botões, sem marcas internas, e a conversa dos botões entra', async () => {
+  const ctx = loadAssistant({ assistantAi: false });
+  savePlan(ctx, planText);
+  await ctx.asSend('quero pizza');
+  ctx.AS.owner = 'u1';
+  const ai = loadAssistant({ assistantAi: true });
+  savePlan(ai, planText);
+  ai.AS.messages = JSON.parse(JSON.stringify(ctx.AS.messages));
+  ai.AS.owner = 'u1';
+  await ai.asSend('e uma sobremesa?');
+  const sent = ai.calls[0].body.messages;
+  assert.ok(sent.length >= 3);
+  for (const m of sent) assert.deepEqual(Object.keys(m).sort(), ['content', 'role']);
+  assert.equal(sent.at(-1).content, 'e uma sobremesa?');
+});
+
+test('uma frase de vontade com números não muda o treino nem com IA', async () => {
+  const ctx = loadAssistant({ assistantAi: true });
+  savePlan(ctx, planText);
+  await ctx.asSend('apetece-me pizza 3 vezes por semana');
+  assert.equal(ctx.calls.length, 1);
+  assert.equal(savedPlan(ctx).tweaks, undefined);
+});
+
+test('a resposta do modo básico tem um pequeno atraso (a escrever) quando AS.delay > 0 e não bloqueia segundas mensagens', async () => {
+  const ctx = loadAssistant({ assistantAi: false });
+  savePlan(ctx, planText);
+  ctx.AS.delay = 40;
+  const first = ctx.asSend('quero pizza');
+  await new Promise(r => setImmediate(r));
+  assert.equal(ctx.AS.busy, true);
+  assert.match(ctx.assistantPage(), /as-typing/);
+  await ctx.asSend('quero gelado');
+  await first;
+  assert.equal(ctx.AS.messages.length, 2, 'a segunda foi ignorada enquanto esperava');
+  assert.equal(ctx.AS.busy, false);
 });

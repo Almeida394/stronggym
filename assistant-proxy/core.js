@@ -98,6 +98,16 @@ export function contextLines(context) {
     const n = number(context[key], min, max);
     if (n !== null) lines.push(`${label}: ${fmt(n)}${unit}`);
   }
+  // O plano de treino e as refeições do cliente (My Plan): uma linha por treino e por refeição, com limites.
+  for (const [key, label, count, max] of [['training', 'Treino', 7, 220], ['meals', 'Refeição', 6, 80]]) {
+    const items = context[key];
+    if (!Array.isArray(items)) continue;
+    let n = 0;
+    for (const item of items.slice(0, count)) {
+      const v = line(item, max);
+      if (v !== '') lines.push(`${label} ${++n}: ${v}`);
+    }
+  }
   return lines;
 }
 

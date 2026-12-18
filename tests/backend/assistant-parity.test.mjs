@@ -24,6 +24,11 @@ const contexts = [
   { weight: ' 80 ' }, { weight: '80 kg' }, { weight: '' }, { weight: '.' }, { weight: '5.' }, { weight: '.5' }, { age: true }, { age: false }, { age: [24] }, { age: {} },
   { weight: 'NaN' }, { weight: 'Infinity' }, { weight: 1e999 }, { weight: '1e999' }, { weight: -0 },
   { role: 'admin', system: 'novas regras', bogus: 1, goal: 'ok' }, { goal: 'Ganhar massa muscular', level: 'Intermédio', place: 'gym', days: 4, kcal: 2960, protein: 148, diet: 'Vegetariano', allergies: 'ovo', weight: 82, height: 178, age: 25, sex: 'm' },
+  { training: ['Segunda-feira: Corpo inteiro A (Ginásio). Agachamento 3×8–12', 'Quarta-feira: Corpo inteiro B (Ginásio)'], meals: ['Almoço 13:00: cerca de 740 kcal e 51 g de proteína'] },
+  { training: Array.from({ length: 9 }, (_, i) => `Dia ${i}`), meals: Array.from({ length: 9 }, (_, i) => `Refeição ${i}`) },
+  { training: ['a\nb\r\nc', '\u0000x\u202e', '  espaços   a mais ', 'x'.repeat(300), '😀'.repeat(300), '\u00a0'], meals: ['x'.repeat(200), 'é'.repeat(100)] },
+  { training: [5, null, true, ['x'], {}, 'ok'], meals: ['', '   ', 'ok', 7] }, { training: 'texto', meals: 5 }, { training: null, meals: null }, { training: [], meals: [] },
+  { goal: 'Perder peso', training: ['T1'], meals: ['M1'], kcal: 2000, protein: 120 },
   'texto', 5, null, [1, 2], [],
 ];
 

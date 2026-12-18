@@ -169,6 +169,20 @@ final class Assistant
                 $lines[] = "$label: " . $fmt($n) . $unit;
             }
         }
+        // O plano de treino e as refeições do cliente (My Plan): uma linha por treino e por refeição, com limites.
+        foreach (['training' => ['Treino', 7, 220], 'meals' => ['Refeição', 6, 80]] as $key => [$label, $count, $max]) {
+            $items = $context[$key] ?? null;
+            if (!is_array($items) || !array_is_list($items)) {
+                continue;
+            }
+            $n = 0;
+            foreach (array_slice($items, 0, $count) as $item) {
+                $v = $line($item, $max);
+                if ($v !== '') {
+                    $lines[] = $label . ' ' . (++$n) . ': ' . $v;
+                }
+            }
+        }
         return $lines;
     }
 

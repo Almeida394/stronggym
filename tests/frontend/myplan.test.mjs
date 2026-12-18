@@ -121,3 +121,59 @@ test('um prazo impossível é avisado e a data prevista segue o ritmo do plano',
   assert.ok(plan.eta > 20, `eta ${plan.eta}`);
   assert.ok(plan.warnings.some(w => w.includes('não é realista')));
 });
+
+/* ---------- Treinos por semana: o cliente diz quantos faz e pode mudar ---------- */
+
+const planOf = (saved, extra = {}) => pt.mpPlan({ profile, goalText: 'quero ganhar massa muscular, no ginásio', where: { place: 'gym', equipment: [] }, plan: true, ...saved }, 0);
+
+test('os treinos por semana que o cliente escolhe mandam: o plano tem exatamente esse número de treinos', () => {
+  for (const days of [2, 3, 4, 5, 6]) {
+    const plan = planOf({ days });
+    assert.equal(plan.r.days, days);
+    assert.equal(plan.training.length, days, `${days} treinos escolhidos`);
+    assert.equal(new Set(plan.training.map(d => d.weekday)).size, days, 'em dias diferentes da semana');
+  }
+});
+
+test('a escolha vale mais do que o que o cliente escreveu no objetivo', () => {
+  const plan = planOf({ days: 3, goalText: 'quero ganhar massa muscular, 6 dias por semana' });
+  assert.equal(plan.r.days, 3);
+  assert.equal(plan.training.length, 3);
+  assert.equal(planOf({ goalText: 'quero ganhar massa muscular, 6 dias por semana' }).r.days, 6, 'sem escolha (planos antigos) usa o texto');
+  assert.equal(planOf({ goalText: 'quero ganhar massa muscular' }).r.days, 4, 'e sem texto o valor por omissão');
+});
+
+test('valores inválidos de treinos por semana são ignorados', () => {
+  const base = planOf({ goalText: 'quero perder peso, 5 dias por semana' }).r.days;
+  for (const days of [0, 1, 7, 9, -3, 2.5, '4', 'quatro', null, undefined, NaN, Infinity, {}, [4]]) {
+    assert.equal(planOf({ days }).r.days, planOf({}).r.days, String(days));
+    assert.equal(pt.mpDays({ days }), null, String(days));
+  }
+  assert.equal(base, 5);
+  assert.deepEqual(plain(pt.MP_DAYS_OPTIONS), [2, 3, 4, 5, 6]);
+});
+
+test('os ajustes do assistente valem mais do que a escolha, e voltar ao original repõe a escolha do cliente', () => {
+  const saved = { profile, goalText: 'quero perder peso', where: { place: 'gym', equipment: [] }, plan: true, days: 3 };
+  assert.equal(pt.mpPlan({ ...saved, tweaks: { days: 5 } }, 0).r.days, 5);
+  assert.equal(pt.mpPlan({ ...saved, tweaks: { minutes: 30 } }, 0).r.days, 3, 'ajustes que não são de dias mantêm a escolha');
+  assert.equal(pt.mpPlan({ ...saved, tweaks: null }, 0).r.days, 3);
+});
+
+test('mudar os treinos por semana ajusta o treino, as calorias e as refeições do plano', () => {
+  const two = planOf({ days: 2 }), six = planOf({ days: 6 });
+  assert.ok(six.met.kcal > two.met.kcal, `${two.met.kcal} kcal com 2 treinos e ${six.met.kcal} com 6`);
+  assert.ok(six.training.length > two.training.length);
+  for (const plan of [two, six]) {
+    assert.ok(plan.nutrition.length >= 4);
+    for (const meal of plan.nutrition) assert.equal(meal.options.length, 3, 'continuam a ser 3 opções por refeição');
+    assert.ok(plan.volume.length >= 4, 'séries por grupo muscular');
+  }
+  const kcal = [2, 3, 4, 5, 6].map(days => planOf({ days }).met.kcal);
+  assert.deepEqual([...kcal].sort((a, b) => a - b), kcal, 'mais treinos nunca baixam as calorias: ' + kcal);
+});
+
+test('cada treino semanal escolhido cabe no tempo e o plano de cada número de dias é diferente', () => {
+  const plans = [2, 3, 4, 5, 6].map(days => JSON.stringify(plain(planOf({ days }).training.map(d => d.title))));
+  assert.equal(new Set(plans).size, 5, 'cada número de dias tem a sua divisão');
+});

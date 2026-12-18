@@ -80,6 +80,68 @@ async function completeWorkout() {
   await page.click('[data-action="finish-workout"]');
 }
 
+test('My Plan pergunta quantos treinos o cliente faz por semana (obrigatório), segue essa escolha e deixa mudá-la depois', async () => {
+  const name = uniqueName('dias');
+  await register(name);
+  await dismissInstallPrompt();
+  await page.goto(SITE + '#my_plan');
+  await page.waitText('Vamos conhecer-te');
+  await page.fill('height', '178');
+  await page.fill('weight', '75');
+  await page.fill('age', '24');
+  await page.submit('form[data-form="myplan.data"]');
+  await page.waitText('Onde vais treinar?');
+  await page.submit('form[data-form="myplan.place"]');
+  await page.waitText('Qual é o teu objetivo?');
+  await page.waitText('Quantos treinos fazes por semana?');
+  // 2 a 6 treinos, obrigatório e sem nenhum escolhido à partida
+  const radios = await page.eval(`[...document.querySelectorAll('input[name="days"]')].map(r => ({ value: r.value, required: r.required, checked: r.checked }))`);
+  assert.deepEqual(radios.map(r => r.value), ['2', '3', '4', '5', '6']);
+  assert.ok(radios.every(r => r.required && !r.checked), JSON.stringify(radios));
+  assert.ok(!(await page.text()).includes('quantos dias e minutos'), 'a dica já não pede os dias no texto');
+  // sem escolher, o plano não é criado
+  await page.fill('goal', 'quero ganhar massa muscular, 3 dias por semana');
+  await page.eval(`document.querySelector('form[data-form="myplan.goal"]').requestSubmit()`);
+  await new Promise(r => setTimeout(r, 600));
+  assert.ok(!(await page.text()).includes('O teu plano está pronto'), 'sem escolher os treinos não avança');
+  assert.ok((await page.text()).includes('Qual é o teu objetivo?'));
+  // a escolha aparece logo no "O que percebi" e vale mais do que "3 dias" escrito no objetivo
+  await page.eval(`document.querySelector('input[name="days"][value="5"]').click()`);
+  await page.waitFor(`document.querySelector('#mp-preview').innerText.replace(/\\s+/g, ' ').includes('5 por semana')`, 'a pré-visualização com 5 treinos');
+  await page.submit('form[data-form="myplan.goal"]');
+  await page.waitText('O teu plano está pronto');
+  const days = () => page.eval(`document.querySelectorAll('.mp-week .mp-day').length`);
+  const kcal = () => page.eval(`Number([...document.querySelectorAll('.metric-card')].find(c => c.innerText.includes('Calorias diárias')).innerText.match(/(\\d{3,4})/)[1])`);
+  assert.equal(await days(), 5, 'o plano tem os 5 treinos escolhidos, não os 3 do texto');
+  assert.match(await page.eval(`document.querySelector('.mp-hero .mp-chips').innerText.replace(/\\s+/g, ' ')`), /TREINOS 5 por semana/i);
+  assert.equal(await page.eval(`document.querySelector('#mp-days').value`), '5');
+  const kcal5 = await kcal();
+  // mudar mais tarde: o plano, as calorias e as refeições ajustam-se
+  await page.eval(`(() => { const s = document.querySelector('#mp-days'); s.value = '3'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.waitFor(`document.querySelectorAll('.mp-week .mp-day').length === 3`, 'o plano com 3 treinos');
+  assert.match(await page.text(), /Plano ajustado para 3 treinos por semana/);
+  assert.ok(await kcal() < kcal5, `${kcal5} kcal com 5 treinos e ${await kcal()} com 3`);
+  const options = await page.eval(`[...document.querySelectorAll('.mp-meal')].map(m => m.querySelectorAll('.mp-option').length)`);
+  assert.ok(options.length >= 4 && options.every(n => n === 3), 'as refeições continuam com 3 opções: ' + JSON.stringify(options));
+  assert.equal(await page.eval(`document.querySelector('#mp-days').value`), '3');
+  // fica guardado ao recarregar
+  await page.reload();
+  await page.waitFor(`document.querySelector('#mp-days')`, 'o plano depois de recarregar');
+  assert.equal(await days(), 3);
+  // pelo "Mudar objetivo" a escolha vem preenchida e pode mudar-se também por aí
+  await page.click('Mudar objetivo');
+  await page.waitText('Quantos treinos fazes por semana?');
+  assert.equal(await page.eval(`document.querySelector('input[name="days"]:checked').value`), '3');
+  await page.eval(`document.querySelector('input[name="days"][value="4"]').click()`);
+  await page.submit('form[data-form="myplan.goal"]');
+  await page.waitText('O teu plano está pronto');
+  assert.equal(await days(), 4);
+  assert.equal(await page.eval(`document.querySelector('#mp-days').value`), '4');
+  // o painel inicial usa o mesmo plano
+  await page.goto(SITE + '#dashboard');
+  await page.waitText('Ver o My Plan');
+});
+
 test('My Plan: dados, local e objetivo criam treino e 3 opções por refeição', async () => {
   const name = uniqueName('plano');
   await register(name);
@@ -93,7 +155,8 @@ test('My Plan: dados, local e objetivo criam treino e 3 opções por refeição'
   await page.waitText('Onde vais treinar?');
   await page.submit('form[data-form="myplan.place"]');
   await page.waitText('Qual é o teu objetivo?');
-  await page.fill('goal', 'quero ganhar massa muscular, 4 dias por semana');
+  await page.eval(`document.querySelector('input[name="days"][value="4"]').click()`);
+  await page.fill('goal', 'quero ganhar massa muscular');
   await page.submit('form[data-form="myplan.goal"]');
   await page.waitText('O teu plano está pronto');
   const options = await page.eval(`[...document.querySelectorAll('.mp-meal')].map(m => m.querySelectorAll('.mp-option').length)`);

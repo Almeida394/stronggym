@@ -368,7 +368,29 @@ function mpTraining(r,p){
   });
 }
 
-function mpBuild(profile,goalText,override,where,page=0){
+/* Ajustes ao plano (dias, duração, nível, foco) feitos pelo assistente por cima do que o cliente escreveu. */
+const MP_LEVELS=['beginner','intermediate','advanced'];
+function mpApplyTweaks(r,t){
+  if(!t)return r;
+  if(t.days)r.days=Math.min(6,Math.max(2,Math.round(t.days)));
+  if(t.minutes)r.minutes=Math.min(90,Math.max(20,Math.round(t.minutes)));
+  if(MP_LEVELS.includes(t.level))r.level=t.level;
+  if(Array.isArray(t.focus)&&t.focus.length){
+    const valid=t.focus.filter(f=>MP_LABEL.focus[f]);
+    r.focus=valid.includes('full')?['full']:[...new Set([...valid,...r.focus.filter(f=>f!=='full')])];
+  }
+  return r;
+}
+/* O plano do cliente guardado (com o local e os ajustes). */
+/* Treinos por semana que o cliente disse que faz (2 a 6). Mais tarde pode mudar; o plano ajusta-se. */
+const MP_DAYS_OPTIONS=[2,3,4,5,6];
+const mpDays=saved=>MP_DAYS_OPTIONS.includes(saved&&saved.days)?saved.days:null;
+function mpPlan(saved,page){
+  /* A escolha do cliente vale mais do que o que escreveu no objetivo; os ajustes do assistente valem mais do que a escolha. */
+  const tweaks={...(mpDays(saved)?{days:saved.days}:{}),...(saved.tweaks||{})};
+  return mpBuild(saved.profile,saved.goalText,saved.override,mpWhere(saved),page===undefined?(saved.foodPage||0):page,Object.keys(tweaks).length?tweaks:null);
+}
+function mpBuild(profile,goalText,override,where,page=0,tweaks=null){
   const parsed=mpParse(goalText,profile);
   const r={...parsed};
   if(where&&where.place){r.place=where.place;r.equipment=[...new Set([...(where.equipment||[]).filter(x=>x!=='none'&&x!=='mat'),...(where.place==='gym'?[]:r.equipment)])];if(where.place==='gym')r.equipment=[];}
@@ -378,6 +400,7 @@ function mpBuild(profile,goalText,override,where,page=0){
   if(!r.days)r.days=r.goal==='gain'||r.goal==='strength'?4:3;
   if(!r.minutes)r.minutes=r.level==='advanced'?60:45;
   if(!r.level)r.level='beginner';
+  mpApplyTweaks(r,tweaks);
   if(r.goal==='lose'&&bmi<18.5){r.goal='health';warnings.push(mpL('O teu IMC já está abaixo do recomendado, por isso não criámos um défice calórico. O plano foca-se em saúde e força.','Your BMI is already below the recommended range, so no calorie deficit was applied. The plan focuses on health and strength.'));}
   if(profile.age<18)warnings.push(mpL('Tens menos de 18 anos: treina com acompanhamento de um adulto ou treinador e evita dietas restritivas.','You are under 18: train with a coach or adult supervising and avoid restrictive diets.'));
   if(r.injuries.length)warnings.push(mpL('Retirámos exercícios que costumam agravar as zonas que referiste. Se houver dor, para e fala com um fisioterapeuta.','We removed exercises that commonly aggravate the areas you mentioned. If anything hurts, stop and see a physiotherapist.'));
@@ -459,22 +482,22 @@ function myPlanPage(){
     ${mpPlanNote()}<form data-form="myplan.place" class="mp-place-form"><div class="mp-places">${opts.map(([v,ic,t,d])=>{const locked=appOnly&&v!=='home';return `<label class="mp-place ${locked?'locked':''}"><input type="radio" name="place" value="${v}" ${w.place===v?'checked':''} ${locked?'disabled':''}><span>${icon(ic)}<b>${t}</b><small>${locked?mpL('Não incluído no plano Mensal.','Not included in the Monthly plan.'):d}</small></span></label>`;}).join('')}</div>
     <fieldset class="mp-equip"><legend>${mpL('Que material tens em casa?','What equipment do you have at home?')}</legend><div class="mp-equip-grid">${MP_EQUIP.map(([v,pt,en])=>`<label><input type="checkbox" name="equip" value="${v}" ${(w.equipment||[]).includes(v)?'checked':''}><span>${SG.L(pt,en)}</span></label>`).join('')}</div><p class="small muted">${mpL('Se não tiveres nada, usamos apenas o peso corporal.','If you have nothing, we will use bodyweight only.')}</p></fieldset>
     <div class="form-actions"><button type="button" class="btn btn-ghost" data-action="mp-edit-data">${mpL('Voltar','Back')}</button><button class="btn btn-primary" type="submit">${mpL('Continuar','Continue')}${icon('arrow')}</button></div></form></section></div>`;}
-  if(step==='goal'){const bmi=p.weight/((p.height/100)**2);return `<div data-no-translate>${mpHeading()}${mpProgress(2)}<section class="panel mp-card"><div class="mp-card-head"><span class="mp-num">03</span><div><h2>${mpL('Qual é o teu objetivo?','What is your goal?')}</h2><p class="panel-subtitle">${mpL('Escreve à tua maneira. Podes referir quantos dias e minutos queres treinar, o teu nível, zonas a focar, lesões, alimentação, alergias ou alimentos de que não gostas.','Write it your own way. You can mention how many days and minutes you want to train, your level, areas to focus on, injuries, diet, allergies or foods you dislike.')}</p></div></div>
+  if(step==='goal'){const bmi=p.weight/((p.height/100)**2);return `<div data-no-translate>${mpHeading()}${mpProgress(2)}<section class="panel mp-card"><div class="mp-card-head"><span class="mp-num">03</span><div><h2>${mpL('Qual é o teu objetivo?','What is your goal?')}</h2><p class="panel-subtitle">${mpL('Escreve à tua maneira. Podes referir quantos minutos queres treinar, o teu nível, zonas a focar, lesões, alimentação, alergias ou alimentos de que não gostas.','Write it your own way. You can mention how many minutes you want to train, your level, areas to focus on, injuries, diet, allergies or foods you dislike.')}</p></div></div>
     <div class="mp-profile-line"><span>${p.height} cm</span><span>${mpFmt(p.weight)} kg</span><span>${p.age} ${mpL('anos','years')}</span><span>${mpL('IMC','BMI')} ${mpFmt(bmi)}</span><span>${mpWhereLabel(mpWhere(saved))}</span><button class="link-btn" data-action="mp-edit-place">${mpL('Mudar local','Change place')}${icon('arrow')}</button><button class="link-btn" data-action="mp-edit-data">${mpL('Editar dados','Edit details')}${icon('arrow')}</button></div>
-    <form data-form="myplan.goal"><label class="field full">${mpL('O meu objetivo','My goal')}<textarea id="mp-goal" name="goal" required minlength="3" maxlength="1000" rows="4" placeholder="${e(SG.L(MP_EXAMPLES[0][0],MP_EXAMPLES[0][1]))}">${e(saved.goalText||'')}</textarea></label>
+    <form data-form="myplan.goal"><fieldset class="field mp-sex mp-days"><legend>${mpL('Quantos treinos fazes por semana?','How many workouts do you do per week?')}</legend>${MP_DAYS_OPTIONS.map(n=>`<label><input type="radio" name="days" value="${n}" ${mpGoalDays(saved)===n?'checked':''} required><span>${n} ${mpL('treinos','workouts')}</span></label>`).join('')}</fieldset><p class="small muted mp-days-note">${mpL('O plano de treino é montado com este número de dias. Podes mudá-lo quando quiseres, no teu plano, e ele ajusta-se.','Your training plan is built with this many days. You can change it any time on your plan and it adjusts.')}</p><label class="field full">${mpL('O meu objetivo','My goal')}<textarea id="mp-goal" name="goal" required minlength="3" maxlength="1000" rows="4" placeholder="${e(SG.L(MP_EXAMPLES[0][0],MP_EXAMPLES[0][1]))}">${e(saved.goalText||'')}</textarea></label>
     <div class="mp-examples"><span class="small muted">${mpL('Experimenta um exemplo:','Try an example:')}</span>${MP_EXAMPLES.map((x,i)=>`<button type="button" class="mp-example" data-action="mp-example" data-id="${i}">${e(SG.L(x[0],x[1]))}</button>`).join('')}</div>
-    <div class="mp-understood"><div class="eyebrow">${icon('bolt')} ${mpL('O que percebi','What I understood')}</div><div id="mp-preview" class="mp-chips">${mpPreview(saved.goalText||'',p,mpWhere(saved))}</div></div>
+    <div class="mp-understood"><div class="eyebrow">${icon('bolt')} ${mpL('O que percebi','What I understood')}</div><div id="mp-preview" class="mp-chips">${mpPreview(saved.goalText||'',p,mpWhere(saved),mpGoalDays(saved))}</div></div>
     <div class="form-actions"><button type="button" class="btn btn-ghost" data-action="mp-edit-place">${mpL('Voltar','Back')}</button><button class="btn btn-primary" type="submit">${mpL('Criar o meu plano','Create my plan')}${icon('arrow')}</button></div></form></section></div>`;}
   /* resultado */
-  const plan=mpBuild(p,saved.goalText,saved.override,mpWhere(saved),saved.foodPage||0);MP.override=saved.override||null;
+  const plan=mpPlan(saved);MP.override=saved.override||null;
   const {r,met,eta,warnings,training,volume,progression,activity,nutrition}=plan;
   const pace=Math.abs(met.rate)>=0.05?` · ${met.rate>0?'+':'−'}${mpFmt(Math.abs(met.rate))} kg/${mpL('semana','week')}`:'';
   const bmi=met.bmi;
   /* Em planos com muitas calorias os pratos podem não chegar lá sozinhos: diz o que juntar. */
   const gap=Math.round((met.kcal-nutrition.reduce((a,m)=>a+(m.options.length?m.options.reduce((b,o)=>b+o.kcal,0)/m.options.length:0),0))/50)*50;
   return `<div data-no-translate>${mpHeading()}${mpProgress(3)}
-  <section class="mp-hero"><div><span class="badge">${icon('bolt')} ${mpLab('goal',r.goal)}</span><h2>${mpL('O teu plano está pronto','Your plan is ready')}<span class="pink">.</span></h2><p class="mp-quote">“${e(saved.goalText)}”</p><div class="mp-chips">${mpChips(r,p)}</div>${r.detected===false?`<p class="small muted" style="margin-top:12px">* ${mpL('Não identifiquei um objetivo claro, por isso assumi saúde e bem-estar. Podes ajustar ao lado.','I could not identify a clear goal, so I assumed health & wellbeing. You can adjust it here.')}</p>`:''}</div>
-  <div class="mp-hero-side"><label class="field">${mpL('Ajustar objetivo','Adjust goal')}<select id="mp-override">${Object.keys(MP_LABEL.goal).map(g=>`<option value="${g}" ${g===r.goal?'selected':''}>${mpLab('goal',g)}</option>`).join('')}</select></label><div class="mp-hero-actions">${button(mpL('Mudar objetivo','Change goal'),'mp-edit-goal','',false,'message')}${button(mpL('Mudar local de treino','Change where I train'),'mp-edit-place','',false,'pin')}${button(mpL('Editar dados','Edit details'),'mp-edit-data','',false,'user')}${button(mpL('Imprimir','Print'),'mp-print','',false,'download')}</div></div></section>
+  <section class="mp-hero"><div><span class="badge">${icon('bolt')} ${mpLab('goal',r.goal)}</span><h2>${mpL('O teu plano está pronto','Your plan is ready')}<span class="pink">.</span></h2><p class="mp-quote">“${e(saved.goalText)}”</p><div class="mp-chips">${mpChips(r,p)}</div>${mpTweakNote(saved)}${r.detected===false?`<p class="small muted" style="margin-top:12px">* ${mpL('Não identifiquei um objetivo claro, por isso assumi saúde e bem-estar. Podes ajustar ao lado.','I could not identify a clear goal, so I assumed health & wellbeing. You can adjust it here.')}</p>`:''}</div>
+  <div class="mp-hero-side"><label class="field">${mpL('Treinos por semana','Workouts per week')}<select id="mp-days">${MP_DAYS_OPTIONS.map(n=>`<option value="${n}" ${n===r.days?'selected':''}>${n} ${mpL('treinos por semana','workouts per week')}</option>`).join('')}</select></label><label class="field">${mpL('Ajustar objetivo','Adjust goal')}<select id="mp-override">${Object.keys(MP_LABEL.goal).map(g=>`<option value="${g}" ${g===r.goal?'selected':''}>${mpLab('goal',g)}</option>`).join('')}</select></label><div class="mp-hero-actions">${button(mpL('Mudar objetivo','Change goal'),'mp-edit-goal','',false,'message')}${button(mpL('Mudar local de treino','Change where I train'),'mp-edit-place','',false,'pin')}${button(mpL('Editar dados','Edit details'),'mp-edit-data','',false,'user')}${button(mpL('Imprimir','Print'),'mp-print','',false,'download')}</div></div></section>
   ${mpPlanNote()}${warnings.map(w=>`<div class="notice-box">${icon('info')}<span>${w}</span></div>`).join('')}
   <div class="metric-grid">${metric(mpL('Calorias diárias','Daily calories'),`${met.kcal}<small> kcal</small>`,mpL(`Manutenção ≈ ${met.tdee} kcal`,`Maintenance ≈ ${met.tdee} kcal`)+pace,'flame',true)}${metric(mpL('Proteína','Protein'),`${met.protein}<small> g</small>`,`${mpL('Hidratos','Carbs')} ${met.carbs} g · ${mpL('Gordura','Fat')} ${met.fat} g`,'bolt')}${metric(mpL('IMC','BMI'),mpFmt(bmi),mpBmiLabel(bmi),'scale')}${metric(mpL('Água','Water'),`${mpFmt(met.water)}<small> L</small>`,eta?mpL(`Meta em ≈ ${eta} semanas`,`Target in ≈ ${eta} weeks`):mpL('Por dia, mais nos dias de treino','Per day, more on training days'),'heart')}</div>
   <div class="mp-macros" role="img" aria-label="${mpL('Distribuição de macronutrientes','Macronutrient split')}">${[['p',met.protein*4,mpL('Proteína','Protein')],['c',met.carbs*4,mpL('Hidratos','Carbs')],['f',met.fat*9,mpL('Gordura','Fat')]].map(([k,v,l])=>`<span class="mp-m-${k}" style="flex:${v}"><b>${l}</b> ${Math.round(v/met.kcal*100)}%</span>`).join('')}</div>
@@ -488,9 +511,12 @@ function myPlanPage(){
   <div class="mp-meals">${nutrition.map(m=>`<article class="panel mp-meal"><div class="mp-meal-top"><div><span class="mp-time">${m.time}</span><h3>${m.label}</h3></div><span class="chip">≈ ${m.kcal} kcal · ${m.protein} g ${mpL('proteína','protein')}</span></div><div class="mp-options">${m.options.map((o,i)=>`<div class="mp-option"><span class="mp-opt-label">${mpL('Opção','Option')} ${String.fromCharCode(65+i)}</span><h4>${e(o.title)}</h4><p class="mp-macro-line">${o.kcal} kcal · P ${o.protein} g · ${mpL('H','C')} ${o.carbs} g · ${mpL('G','F')} ${o.fat} g</p><ul>${o.items.map(it=>`<li><span>${e(it.name)}</span><b>${e(it.amount)}</b></li>`).join('')}</ul><p class="mp-how">${e(o.how)}</p></div>`).join('')||`<p class="small muted">${mpL('Sem opções compatíveis — fala com um nutricionista.','No compatible options — please talk to a nutritionist.')}</p>`}</div></article>`).join('')}</div>
   <div class="notice-box vertical-space">${icon('shield')}<span>${mpL('Plano orientativo, calculado a partir de recomendações da OMS, da International Society of Sports Nutrition e do American College of Sports Medicine. Os valores dos alimentos são aproximados. Não substitui um médico, nutricionista ou treinador, sobretudo se tiveres alguma condição de saúde ou alergia grave.','General guidance based on recommendations from the WHO, the International Society of Sports Nutrition and the American College of Sports Medicine. Food values are approximate. It does not replace a doctor, dietitian or trainer, especially if you have a health condition or a serious allergy.')}</span></div></div>`;
 }
-function mpPreview(text,profile,where){
+/* Os treinos por semana a mostrar no passo do objetivo: a escolha guardada ou, num plano antigo, o que o plano já tem. */
+function mpGoalDays(saved){if(mpDays(saved))return saved.days;try{if(saved.profile&&saved.goalText&&saved.where)return mpPlan(saved,0).r.days;}catch(_){/* sem plano */}return null;}
+function mpPreview(text,profile,where,days){
   if(!String(text).trim())return `<span class="small muted">${mpL('Começa a escrever e vou mostrando aqui o que entendi.','Start typing and I will show what I understood here.')}</span>`;
   const r=mpParse(text,profile);
+  if(MP_DAYS_OPTIONS.includes(days))r.days=days;
   if(where&&where.place){r.place=where.place;r.equipment=where.place==='gym'?[]:[...new Set([...(where.equipment||[]).filter(x=>x!=='none'&&x!=='mat'),...r.equipment])];}
   return mpChips(r,profile,false)+(r.detected===false?`<span class="small muted">${mpL('Ainda não percebi o objetivo principal (ex.: perder peso, ganhar massa, força, resistência, tonificar, saúde).','I have not spotted the main goal yet (e.g. lose weight, build muscle, strength, endurance, tone, health).')}</span>`:'');
 }
@@ -502,6 +528,7 @@ function mpHandleAction(action,el){
     case 'mp-edit-goal':MP.step='goal';render();return true;
     case 'mp-edit-place':MP.step='place';render();return true;
     case 'mp-print':window.print();return true;
+    case 'mp-reset-tweaks':mpSave({...saved,tweaks:null});render();toast(mpL('Plano original reposto.','Original plan restored.'));return true;
     case 'mp-more-food':mpSave({...saved,foodPage:(saved.foodPage||0)+1});render();return true;
   }
   return false;
@@ -521,9 +548,29 @@ function mpHandleSubmit(action,p,form){
   }
   if(action==='myplan.goal'){
     const goalText=String(p.goal||'').trim();
+    const days=Number(p.days);
+    if(!MP_DAYS_OPTIONS.includes(days))throw new Error(mpL('Escolhe quantos treinos fazes por semana.','Choose how many workouts you do per week.'));
     if(goalText.length<3)throw new Error(mpL('Descreve o teu objetivo.','Describe your goal.'));
-    mpSave({...saved,goalText,override:null,foodPage:0,plan:true,createdAt:new Date().toISOString()});MP.step='result';render();window.scrollTo({top:0,behavior:'instant'});toast(mpL('O teu plano está pronto!','Your plan is ready!'));return true;
+    mpSave({...saved,goalText,days,override:null,foodPage:0,tweaks:null,plan:true,createdAt:new Date().toISOString()});MP.step='result';render();window.scrollTo({top:0,behavior:'instant'});toast(mpL('O teu plano está pronto!','Your plan is ready!'));return true;
   }
   return false;
+}
+/* Aviso de que o assistente ajustou o plano, com a opção de voltar ao original. */
+function mpTweakNote(saved){
+  const t=saved.tweaks;if(!t||!(t.days||t.minutes||t.level||(t.focus&&t.focus.length)))return '';
+  const parts=[];
+  if(t.days)parts.push(t.days+' '+mpL('treinos por semana','workouts per week'));
+  if(t.minutes)parts.push(t.minutes+' min');
+  if(t.level)parts.push(mpL('nível ','level ')+mpLab('level',t.level).toLowerCase());
+  if(t.focus&&t.focus.length)parts.push(mpL('foco em ','focus on ')+t.focus.map(f=>mpLab('focus',f)).join(', '));
+  return `<div class="mp-tweaks">${icon('spark')}<span><b>${mpL('Ajustado pelo assistente','Adjusted by the assistant')}:</b> ${parts.join(' · ')}</span><button type="button" class="btn btn-ghost" data-action="mp-reset-tweaks">${mpL('Repor o plano original','Restore the original plan')}</button></div>`;
+}
+/* O cliente muda quantos treinos faz por semana: o plano de treino, as calorias e as refeições ajustam-se logo. */
+function mpSetDays(value){
+  const n=Number(value),saved=mpLoad();
+  if(!MP_DAYS_OPTIONS.includes(n)){render();return;}
+  const tweaks={...(saved.tweaks||{})};delete tweaks.days;
+  mpSave({...saved,days:n,tweaks:Object.keys(tweaks).length?tweaks:null});
+  render();toast(mpL(`Plano ajustado para ${n} treinos por semana.`,`Plan adjusted to ${n} workouts per week.`));
 }
 function mpOverride(value){const saved=mpLoad();mpSave({...saved,override:value});render();}
