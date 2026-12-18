@@ -3,7 +3,8 @@
    que tem a chave da API (ficheiro .env) e as instruções do assistente (backend/assistant-ai.json).
    Com cada pergunta segue um resumo do cliente tirado do My Plan (objetivo, calorias, dieta, alergias…), porque o
    My Plan vive neste navegador. A conversa fica só nesta janela (sessionStorage) e apaga-se ao terminar a sessão.
-   Só funciona com o backend: o GitHub Pages não tem servidor para guardar a chave. */
+   No site online (GitHub Pages, telemóvel e apps) não há servidor PHP: o pedido segue para o servidor intermédio
+   (STRONGGYM_ASSISTANT_URL em config.js, assistant-proxy/ no repositório), que é quem tem a chave. */
 'use strict';
 const AS={messages:[],busy:false,error:'',draft:'',owner:null,focus:false};
 const AS_KEEP=30;        // mensagens que ficam guardadas
@@ -13,6 +14,9 @@ const asL=(pt,en)=>SG.L(pt,en);
 const asOwner=()=>state?.user?.id||'guest';
 const asKey=()=>'stronggym-assistant-'+asOwner();
 function asStore(){try{return sessionStorage;}catch(_){return null;}}
+const asDemo=()=>typeof isDemo!=='undefined'&&isDemo===true;
+/* Está ligado? Com o backend, pergunta ao servidor (chave no .env); online, precisa do endereço do servidor intermédio. */
+const asOn=()=>asDemo()?!!window.STRONGGYM_ASSISTANT_URL:!!state?.assistantAi;
 const asValid=m=>m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string'&&m.content.trim()!=='';
 
 /* Carrega a conversa de quem está com a sessão iniciada (cada conta tem a sua). */
@@ -74,14 +78,16 @@ const asIdeas=()=>[
 
 function assistantPage(){
   asLoad();
-  const on=!!state?.assistantAi,admin=state?.user?.role==='admin';
+  const on=asOn(),admin=state?.user?.role==='admin';
   const head=heading(asL('Assistente','Assistant')+'<span class="pink">.</span>',
     asL('Tira dúvidas de treino e alimentação, com base no teu My Plan.','Ask about training and nutrition, based on your My Plan.'),
     on&&AS.messages.length?`<button class="btn btn-outline" data-action="as-new">${icon('plus')}${asL('Nova conversa','New conversation')}</button>`:'',
     asL('O TEU AJUDANTE DE TREINO','YOUR TRAINING HELPER'));
   if(!on){
     return `${head}<section class="panel as-off">${icon('info')}<div><h2>${asL('O assistente ainda não está ligado','The assistant is not turned on yet')}</h2><p class="small muted">${admin
-      ?asL('Para o ligar, escreve <b>ANTHROPIC_API_KEY=sk-ant-…</b> no ficheiro <b>.env</b> (na pasta do projeto) e recarrega a página. Só os administradores veem esta nota.','To turn it on, write <b>ANTHROPIC_API_KEY=sk-ant-…</b> in the <b>.env</b> file (in the project folder) and reload the page. Only administrators see this note.')
+      ?(asDemo()
+        ?asL('Para o ligar, instala o servidor intermédio (pasta <b>assistant-proxy</b>) e escreve o endereço dele em <b>STRONGGYM_ASSISTANT_URL</b>, no ficheiro <b>frontend/config.js</b>. Os passos estão no README. Só os administradores veem esta nota.','To turn it on, set up the intermediate server (<b>assistant-proxy</b> folder) and write its address in <b>STRONGGYM_ASSISTANT_URL</b>, in <b>frontend/config.js</b>. The steps are in the README. Only administrators see this note.')
+        :asL('Para o ligar, escreve <b>ANTHROPIC_API_KEY=sk-ant-…</b> no ficheiro <b>.env</b> (na pasta do projeto) e recarrega a página. Só os administradores veem esta nota.','To turn it on, write <b>ANTHROPIC_API_KEY=sk-ant-…</b> in the <b>.env</b> file (in the project folder) and reload the page. Only administrators see this note.'))
       :asL('Esta funcionalidade ainda não está disponível. Fala com a equipa da Strongym.','This feature is not available yet. Talk to the Strongym team.')}</p></div></section>`;
   }
   const bot=html=>`<div class="as-msg as-bot"><span class="as-avatar" aria-hidden="true">${icon('message')}</span><div class="as-bubble">${html}</div></div>`;
@@ -100,10 +106,21 @@ function assistantPage(){
   </section>`;
 }
 
+/* Pedido ao assistente: com o backend vai para a API PHP (sessão e CSRF); online vai para o servidor intermédio. */
+async function asCall(payload){
+  if(!asDemo())return api.request('/api/assistant',payload);
+  let res;
+  try{res=await fetch(window.STRONGGYM_ASSISTANT_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),credentials:'omit'});}
+  catch(_){throw new Error(asL('Sem ligação ao assistente. Tenta novamente.','Cannot reach the assistant. Try again.'));}
+  let data=null;try{data=await res.json();}catch(_){data=null;}
+  if(!res.ok||!data)throw new Error(data?.error||asL('O assistente não respondeu. Tenta novamente.','The assistant did not answer. Try again.'));
+  return data;
+}
+
 async function asSend(text){
   asLoad();
   text=String(text||'').trim();
-  if(!text||AS.busy||!state?.assistantAi)return;
+  if(!text||AS.busy||!asOn())return;
   if(text.length>AS_MAX_CHARS){AS.error=asL('A mensagem é demasiado longa.','The message is too long.');render();return;}
   AS.messages.push({role:'user',content:text});
   AS.messages=AS.messages.slice(-AS_KEEP);
@@ -118,7 +135,7 @@ async function asRequest(){
   const owner=AS.owner;
   AS.busy=true;AS.error='';asSave();render();
   try{
-    const out=await api.request('/api/assistant',{messages:AS.messages.slice(-AS_SEND),context:asContext(),lang:SG.lang});
+    const out=await asCall({messages:AS.messages.slice(-AS_SEND),context:asContext(),lang:SG.lang});
     const reply=String(out?.reply||'').trim();
     if(!reply)throw new Error(asL('O assistente não respondeu. Tenta novamente.','The assistant did not answer. Try again.'));
     if(AS.owner===owner)AS.messages=[...AS.messages,{role:'assistant',content:reply}].slice(-AS_KEEP);

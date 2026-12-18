@@ -274,16 +274,21 @@ test('no telemóvel: sem barra de deslocamento lateral e com a caixa de texto ut
   await page.viewport(1280, 900, false);
 });
 
-test('o site online (modo sem servidor) não mostra o assistente e #assistant volta ao painel', async () => {
-  // O config.js escolhe o modo online pelo endereço (github.io). Aqui força-se o mesmo resultado antes de o site carregar.
+/* ---------- site online (GitHub Pages, telemóvel e apps): modo sem servidor + servidor intermédio ---------- */
+
+const PROXY = process.env.STRONGGYM_ASSISTANT_PROXY;
+
+/** Liga o modo online (o config.js escolhe-o pelo endereço github.io) e, se for caso disso, o endereço do servidor intermédio. */
+async function onlineMode(proxyUrl, run) {
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `Object.defineProperty(window, 'STRONGGYM_DEMO', { get: () => true, set: () => {}, configurable: true });`,
+    source: `Object.defineProperty(window, 'STRONGGYM_DEMO', { get: () => true, set: () => {}, configurable: true }); window.STRONGGYM_ASSISTANT_URL = ${JSON.stringify(proxyUrl)};`,
   });
   try {
     await page.clearCookies();
-    await page.goto(SITE + '?online=1');
+    await page.goto(SITE + '?online=' + Date.now());
     await page.waitFor(`typeof SG === 'object' && typeof rerender === 'function'`, 'o site online carregado');
-    assert.equal(await page.eval(`window.STRONGGYM_DEMO`), true, 'o modo online está ligado');
+    await page.eval(`localStorage.removeItem('stronggym-online-v2')`);
+    await page.goto(SITE + '?online=' + Date.now());
     await portuguese();
     await page.waitText('Bom ter-te de volta.');
     await page.click('Registar conta');
@@ -294,13 +299,103 @@ test('o site online (modo sem servidor) não mostra o assistente e #assistant vo
     await page.fill('password2', 'segura123');
     await page.submit('form.login-form');
     await page.waitText(`Olá, ${name}.`);
-    assert.equal((await page.eval(`[...document.querySelectorAll('.sidebar .nav-link')].map(b => b.textContent.trim())`)).includes('Assistente'), false, 'sem separador');
-    await page.eval(`location.hash = '#assistant'`);
-    await page.waitFor(`!document.querySelector('.as-chat') && document.title.startsWith('Visão geral')`, 'o regresso ao painel');
-    assert.equal(await page.eval(`!!document.querySelector('#as-input')`), false);
+    await run();
   } finally {
     await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
     await page.eval(`localStorage.removeItem('stronggym-online-v2')`);
+  }
+}
+
+test('site online com o servidor intermédio: o separador aparece e a conversa funciona de ponta a ponta (com CORS a sério)', async () => {
+  assert.ok(PROXY, 'o servidor intermédio de teste está ligado');
+  await onlineMode(PROXY, async () => {
+    assert.equal(await page.eval(`window.STRONGGYM_DEMO`), true, 'modo online');
+    assert.ok((await page.eval(`[...document.querySelectorAll('.sidebar .nav-link')].map(b => b.textContent.trim())`)).includes('Assistente'), 'no menu do computador');
+    await resetFake();
+    await page.click('Assistente');
+    await page.waitFor(`location.hash === '#assistant' && document.querySelector('#as-input')`, 'a página do assistente online');
+    await ask('Quantas séries faço para as costas?');
+    assert.ok((await thread()).includes('A|Resposta de teste: Quantas séries faço para as costas?'));
+    const [sent] = await fakeRequests();
+    assert.equal(sent.headers['x-api-key'], 'sk-ant-teste-intermedio', 'a chave é a do servidor intermédio');
+    assert.deepEqual(sent.body.messages, [{ role: 'user', content: 'Quantas séries faço para as costas?' }]);
+    const stored = await page.eval(`document.documentElement.outerHTML + JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage))`);
+    assert.ok(!stored.includes('sk-ant-teste'), 'a chave nunca chega ao navegador');
+    // mais uma pergunta: a conversa anterior segue com ela
+    await resetFake();
+    await ask('E para o peito?');
+    assert.deepEqual((await fakeRequests())[0].body.messages.map(m => m.content), ['Quantas séries faço para as costas?', 'Resposta de teste: Quantas séries faço para as costas?', 'E para o peito?']);
+  });
+});
+
+test('site online: o servidor intermédio recusa quem não é o site e o navegador mostra uma mensagem simples', async () => {
+  const refused = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'olá' }] }) });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.headers.get('access-control-allow-origin'), null);
+  const noOrigin = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'olá' }] }) });
+  assert.equal(noOrigin.status, 403);
+  await onlineMode(PROXY + 'caminho-que-nao-existe', async () => {
+    await openAssistant();
+    await page.fill('text', 'olá');
+    await page.submit('form.as-form');
+    await page.waitFor(`document.querySelector('.as-error')`, 'o aviso de erro');
+    assert.match(await page.eval(`document.querySelector('.as-error').innerText`), /não respondeu|Sem ligação/);
+  });
+});
+
+test('site online: erros da API passam pelo servidor intermédio como mensagens simples, com "Tentar de novo"', async () => {
+  await onlineMode(PROXY, async () => {
+    await openAssistant();
+    await page.fill('text', 'uma pergunta FAKE_429');
+    await page.submit('form.as-form');
+    await page.waitFor(`document.querySelector('.as-error')`, 'o aviso de erro');
+    assert.match(await page.eval(`document.querySelector('.as-error').innerText`), /O assistente está ocupado/);
+    assert.ok(!(await page.text()).includes('rate_limit'));
+    await page.fill('text', 'depois já funciona');
+    await page.submit('form.as-form');
+    await page.waitFor(`!document.querySelector('.as-error') && document.querySelectorAll('.as-msg.as-bot').length >= 1`, 'a resposta a seguir');
+  });
+});
+
+test('site online sem servidor intermédio configurado: o separador aparece mas explica que não está disponível', async () => {
+  await onlineMode('', async () => {
+    assert.ok((await page.eval(`[...document.querySelectorAll('.sidebar .nav-link')].map(b => b.textContent.trim())`)).includes('Assistente'));
+    await page.eval(`location.hash = '#assistant'`);
+    await page.waitText('O assistente ainda não está ligado');
+    assert.equal(await page.eval(`!!document.querySelector('#as-input')`), false);
+    assert.ok(!(await page.text()).includes('STRONGGYM_ASSISTANT_URL'), 'os clientes não veem instruções de configuração');
+  });
+});
+
+test('no telemóvel o Assistente está na barra de baixo (site com servidor e site online) e cabe sem cortar nada', async () => {
+  const check = async () => {
+    await page.viewport(375, 812, true);
+    await page.goto(SITE + '#dashboard');
+    await page.waitFor(`document.querySelector('.bottom-nav')`, 'a barra de baixo');
+    const info = await page.eval(`(() => {
+      const items = [...document.querySelectorAll('.bottom-nav .bn-item')];
+      return {
+        labels: items.map(i => i.innerText.trim()),
+        fits: document.documentElement.scrollWidth <= window.innerWidth,
+        clipped: items.filter(i => [...i.querySelectorAll('span')].some(s => s.scrollWidth > s.clientWidth + 1 || i.getBoundingClientRect().right > window.innerWidth + 1)).map(i => i.innerText.trim()),
+        widths: items.map(i => Math.round(i.getBoundingClientRect().width)),
+      };
+    })()`);
+    assert.ok(info.labels.includes('Assistente'), JSON.stringify(info));
+    assert.equal(info.labels.length, 6, 'Início, Treino, My Plan, Evolução/Comida, Assistente e Menu: ' + JSON.stringify(info.labels));
+    assert.equal(info.fits, true, 'sem scroll horizontal');
+    assert.deepEqual(info.clipped, [], 'nenhum nome cortado');
+    assert.ok(info.widths.every(w => w >= 50), JSON.stringify(info.widths));
+    await page.click('.bottom-nav [data-route="assistant"]');
+    await page.waitFor(`location.hash === '#assistant' && document.querySelector('#as-input')`, 'o assistente aberto pela barra');
+    assert.equal(await page.eval(`document.querySelector('.bottom-nav .bn-item.active').innerText.trim()`), 'Assistente', 'o separador fica marcado');
+  };
+  try {
+    await register();
+    await check();
+    await onlineMode(PROXY, check);
+  } finally {
+    await page.viewport(1280, 900, false);
   }
 });
 

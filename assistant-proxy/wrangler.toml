@@ -1,0 +1,22 @@
+# Servidor intermédio do assistente (Cloudflare Workers). Instalação: ver "Assistente online" no README.
+name = "stronggym-assistant"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+# Endereços do site que podem usar o assistente (separados por vírgulas). Os pedidos de outros sítios são recusados.
+ALLOWED_ORIGINS = "https://almeida394.github.io"
+# Limites: mensagens por pessoa (IP) por hora e mensagens no total por dia.
+ASSISTANT_HOURLY_LIMIT = "30"
+ASSISTANT_DAILY_LIMIT = "300"
+# Para trocar o modelo (por omissão é o de backend/assistant-ai.json): ASSISTANT_MODEL = "claude-haiku-5-5"
+
+# A chave da Anthropic NÃO se escreve aqui. Guarda-se como segredo:
+#   npx wrangler secret put ANTHROPIC_API_KEY --config assistant-proxy/wrangler.toml
+
+# Recomendado: contadores partilhados para os limites (sem isto contam só em memória, por instância).
+# 1) npx wrangler kv namespace create LIMITS     2) tira o # das 3 linhas abaixo e cola o id que apareceu
+# [[kv_namespaces]]
+# binding = "LIMITS"
+# id = "COLA-AQUI-O-ID"

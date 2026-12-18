@@ -99,20 +99,41 @@ O reconhecimento usa o Claude (API da Anthropic). O modelo, as instruções e o 
 
 ## Assistente de treino e nutrição
 
-No menu **Assistente**, o cliente conversa com o Claude sobre exercícios, treinos em casa e no ginásio, refeições,
-calorias, proteína e recuperação. Com cada pergunta segue um resumo do cliente tirado do My Plan (objetivo, nível, dieta,
-alergias, calorias e proteína do plano, peso), porque o My Plan fica guardado no navegador.
+No menu **Assistente** (no computador, no telemóvel e nas apps), o cliente conversa com o Claude sobre exercícios, treinos
+em casa e no ginásio, refeições, calorias, proteína e recuperação. Com cada pergunta segue um resumo do cliente tirado do
+My Plan (objetivo, nível, dieta, alergias, calorias e proteína do plano, peso), porque o My Plan fica guardado no navegador.
 
-- **Ligar:** escreve `ANTHROPIC_API_KEY=sk-ant-...` no `.env` (a mesma chave do leitor de comida) e recarrega a página.
-  Sem chave, a página explica como ligar (só aos administradores) e o assistente não responde.
-- **Instruções e modelo:** `backend/assistant-ai.json`. O modelo de origem é o `claude-sonnet-5-5`; para trocar, põe
-  `STRONGGYM_ASSISTANT_MODEL=claude-haiku-5-5` (mais barato) no `.env`.
-- **Segurança:** a chave nunca sai do servidor. O pedido exige sessão e código CSRF, tem limite de 30 mensagens por hora
-  por membro e o servidor valida tudo o que vem do site (formato, tamanho e só campos conhecidos no resumo do cliente, numa
-  linha cada um). A resposta é mostrada como texto, nunca como HTML. As regras do assistente (só treino e nutrição, não
-  dá diagnósticos nem dietas extremas, respeita alergias) estão nas instruções.
+- **Segurança:** a chave nunca sai de um servidor. O servidor valida tudo o que vem do site (formato, tamanho e só campos
+  conhecidos no resumo do cliente, numa linha cada um), fixa o modelo e o tamanho da resposta, e limita a 30 mensagens por
+  hora por pessoa. A resposta é mostrada como texto, nunca como HTML. As regras do assistente (só treino e nutrição, sem
+  diagnósticos nem dietas extremas, respeita alergias) estão em `backend/assistant-ai.json`.
 - **Privacidade:** a conversa fica só na janela do navegador (`sessionStorage`) e apaga-se ao terminar a sessão.
-- **Só com o backend:** o site online (GitHub Pages) não tem servidor para guardar a chave, por isso lá o separador não aparece.
+- **Dois caminhos, o mesmo assistente:**
+  - **Com o backend (WampServer):** escreve `ANTHROPIC_API_KEY=sk-ant-...` no `.env` (a mesma chave do leitor de comida) e
+    recarrega a página. Para trocar o modelo: `STRONGGYM_ASSISTANT_MODEL=claude-haiku-5-5` (mais barato).
+  - **Site online (GitHub Pages), telemóvel e apps:** não há servidor PHP, por isso o site fala com um **servidor intermédio**
+    gratuito (Cloudflare Worker, pasta `assistant-proxy/`) que guarda a chave em segredo. Instalação abaixo.
+
+### Assistente online (Cloudflare)
+
+Faz-se uma vez, na pasta do projeto, no PowerShell (precisa do Node.js):
+
+1. Cria uma conta gratuita em <https://dash.cloudflare.com/sign-up> e liga-a: `npx wrangler login`
+2. Publica o servidor intermédio: `npx wrangler deploy --config assistant-proxy/wrangler.toml`. No fim aparece o endereço,
+   por exemplo `https://stronggym-assistant.o-teu-nome.workers.dev`.
+3. Guarda a chave da Anthropic como segredo (cola-a quando for pedida; nunca vai para o código nem para o GitHub):
+   `npx wrangler secret put ANTHROPIC_API_KEY --config assistant-proxy/wrangler.toml`
+4. Recomendado, para os limites por pessoa e por dia serem exatos: `npx wrangler kv namespace create LIMITS`, tira o `#` das
+   3 linhas `[[kv_namespaces]]` em `assistant-proxy/wrangler.toml`, cola lá o `id` que apareceu e repete o passo 2.
+5. Escreve o endereço do passo 2 em `STRONGGYM_ASSISTANT_URL`, no ficheiro `frontend/config.js`, e envia para o GitHub.
+   O endereço é público e não é segredo: o segredo é a chave, que só existe na Cloudflare.
+6. **Põe um limite de gastos** na conta da Anthropic (console.anthropic.com → Limits). O servidor intermédio não consegue
+   saber quem é cada cliente do site online, por isso a proteção é: só aceita pedidos vindos do site (`ALLOWED_ORIGINS`),
+   30 mensagens por hora por IP e 300 por dia no total (`ASSISTANT_HOURLY_LIMIT` e `ASSISTANT_DAILY_LIMIT` em
+   `wrangler.toml`), e o limite de gastos da conta.
+
+Se o site passar para outro endereço, acrescenta-o em `ALLOWED_ORIGINS` (separado por vírgulas). Sem o endereço em
+`config.js`, o separador aparece online mas explica que o assistente ainda não está disponível.
 
 ## Ligação entre o frontend e o backend
 
@@ -145,7 +166,7 @@ npm test
 
 | Comando | O que testa |
 |---|---|
-| `npm run test:frontend` | Ficheiros do site e da PWA, `config.js`, ligação ao backend, modo online (`demo.js`) e My Plan |
+| `npm run test:frontend` | Ficheiros do site e da PWA, `config.js`, ligação ao backend, modo online (`demo.js`), My Plan, assistente e o servidor intermédio do assistente |
 | `npm run test:backend` | API PHP + MySQL: contas, sessões, segurança, aulas, check-in, desafios, administração e assistente |
 | `npm run test:e2e` | O site no Edge/Chrome (sem janela): registo, login, treino, My Plan, inglês, telemóvel, modo app, administração |
 | `npm run test:apache` | A instalação no WampServer: o site abre e os ficheiros privados estão protegidos |

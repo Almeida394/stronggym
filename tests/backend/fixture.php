@@ -65,6 +65,21 @@ switch ($command) {
             echo $error->status, ' ', $error->errorCode;
         }
         break;
+    case 'assistant-parity': // o resumo e as mensagens das entradas de um ficheiro JSON, para comparar com o servidor intermédio
+        $input = decode((string) file_get_contents($arg(2)));
+        $out = ['contexts' => [], 'conversations' => []];
+        foreach ($input['contexts'] as $context) {
+            $out['contexts'][] = is_array($context) ? Assistant::contextLines($context) : [];
+        }
+        foreach ($input['conversations'] as $conversation) {
+            try {
+                $out['conversations'][] = Assistant::messages($conversation);
+            } catch (ApiError $error) {
+                $out['conversations'][] = 'recusado';
+            }
+        }
+        echo encode($out);
+        break;
     case 'assistant-context': // o resumo do cliente que entra nas instruções (JSON no argumento 2)
         echo encode(Assistant::contextLines(decode($arg(2))));
         break;

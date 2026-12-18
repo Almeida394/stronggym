@@ -7,9 +7,10 @@ import { read, memoryStorage } from './load.mjs';
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** assistant.js (com o My Plan, de que depende) e o mínimo do app.js: e(), icon(), heading(), render() e api. */
-function loadAssistant({ lang = 'pt', user = { id: 'u1', role: 'member' }, assistantAi = true, reply = async () => ({ reply: 'Olá!' }) } = {}) {
+function loadAssistant({ lang = 'pt', user = { id: 'u1', role: 'member' }, assistantAi = true, reply = async () => ({ reply: 'Olá!' }), demo = false, url = '', fetchImpl = null } = {}) {
   const SG = { lang, L: (pt, en) => (lang === 'en' ? en : pt), t: x => x, locale: () => (lang === 'en' ? 'en-GB' : 'pt-PT') };
   const calls = [];
+  const fetches = [];
   const renders = { count: 0 };
   const context = vm.createContext({
     SG, console, Intl, localStorage: memoryStorage(), sessionStorage: memoryStorage(),
@@ -18,13 +19,17 @@ function loadAssistant({ lang = 'pt', user = { id: 'u1', role: 'member' }, assis
     icon: name => `<i data-icon="${name}"></i>`,
     heading: (title, sub, actions, eyebrow) => `<h1>${title}</h1><p>${sub}</p><div class="actions">${actions}</div><small>${eyebrow}</small>`,
     render: () => { renders.count++; },
+    isDemo: demo,
+    fetch: async (...args) => { fetches.push(args); return context.__fetch(...args); },
     api: { request: async (path, body) => { calls.push({ path, body: JSON.parse(JSON.stringify(body)) }); return context.__reply(path, body); } },
   });
   context.__reply = reply;
+  context.__fetch = fetchImpl ?? (async () => new Response(JSON.stringify({ reply: 'Resposta do servidor intermédio' }), { status: 200 }));
   context.window = context;
+  context.STRONGGYM_ASSISTANT_URL = url;
   vm.runInContext(read('frontend/myplan.js') + '\n' + read('frontend/myplan-food.js') + '\n' + read('frontend/assistant.js')
-    + '\n;this.AS = AS; this.mpKey = mpKey;', context);
-  return Object.assign(context, { calls, renders });
+    + '\n;this.AS = AS; this.mpKey = mpKey; this.asOn = asOn;', context);
+  return Object.assign(context, { calls, renders, fetches });
 }
 
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -308,17 +313,19 @@ test('o ecrã em inglês', () => {
 
 /* ---------- ligação ao resto do site ---------- */
 
-test('app.js: separador no menu (não no site online), rota, eventos, rascunho e fim de sessão', () => {
+test('app.js: separador no menu em todo o lado (também online), barra do telemóvel, rota, eventos, rascunho e fim de sessão', () => {
   const app = read('frontend/app.js');
   assert.match(app, /\['assistant','message','Assistente'\]/);
-  assert.match(app, /memberNav\.filter\(x=>\(x\[0\]!=='food'\|\|sgFoodOn\(\)\)&&\(x\[0\]!=='assistant'\|\|!isDemo\)\)/, 'o site online não mostra o assistente');
-  assert.match(app, /if\(route==='assistant'&&isDemo\)route='dashboard'/, 'no site online #assistant volta ao painel');
+  assert.match(app, /const memberItems=\(\)=>memberNav\.filter\(x=>x\[0\]!=='food'\|\|sgFoodOn\(\)\)/, 'o menu só esconde o leitor de comida (computador); o assistente aparece sempre');
+  assert.doesNotMatch(app, /route==='assistant'&&isDemo/, 'online #assistant já não volta ao painel');
+  assert.match(app, /function bottomNav\(\)\{const items=\[[^\n]*\['assistant','message','Assistente'\]\]/, 'o telemóvel tem o Assistente na barra de baixo');
   assert.match(app, /assistant:assistantPage/);
   assert.match(app, /case'as-new':case'as-retry':case'as-suggest':asHandleAction\(action,el\)/);
   assert.match(app, /action==='assistant\.send'\)\{asHandleSubmit\(p\)/);
   assert.match(app, /ev\.target\.id==='as-input'\)AS\.draft=ev\.target\.value/);
   assert.match(app, /function resetTransient\(\)\{if\(typeof asReset==='function'\)asReset\(\)/);
   assert.match(app, /if\(route==='assistant'\)asAfterRender\(\)/);
+  assert.match(read('frontend/styles.css'), /\.bottom-nav\{display:grid;grid-auto-flow:column;grid-auto-columns:minmax\(0,1fr\)/, 'a barra aguenta 6 separadores');
 });
 
 test('o assistente é carregado antes do app.js e fica guardado para funcionar sem internet', () => {
@@ -337,4 +344,96 @@ test('no assistant.js: nada é escrito com innerHTML a partir de texto da IA sem
   assert.doesNotMatch(src, /innerHTML\s*=/);
   assert.doesNotMatch(src, /\beval\(|new Function|document\.write/);
   assert.match(src, /const inline=s=>e\(s\)/, 'o texto da resposta é sempre escapado antes do negrito');
+});
+
+/* ---------- site online (GitHub Pages, telemóvel e apps): fala com o servidor intermédio ---------- */
+
+const PROXY = 'https://stronggym-assistant.exemplo.workers.dev';
+
+test('online: só está ligado se existir o endereço do servidor intermédio; no backend não conta', () => {
+  assert.equal(loadAssistant({ demo: true, url: PROXY }).asOn(), true);
+  assert.equal(loadAssistant({ demo: true, url: '' }).asOn(), false);
+  assert.equal(loadAssistant({ demo: true, url: PROXY, assistantAi: false }).asOn(), true, 'o state do backend é ignorado online');
+  assert.equal(loadAssistant({ demo: false, url: PROXY, assistantAi: false }).asOn(), false, 'com o backend manda o servidor PHP');
+  assert.equal(loadAssistant({ demo: false, url: '', assistantAi: true }).asOn(), true);
+});
+
+test('online: o pedido vai para o servidor intermédio, sem cookies nem código CSRF, com a conversa, o resumo e o idioma', async () => {
+  const ctx = loadAssistant({ demo: true, url: PROXY });
+  savePlan(ctx);
+  await ctx.asSend('Que treino faço hoje?');
+  assert.equal(ctx.calls.length, 0, 'não passou pela API PHP');
+  assert.equal(ctx.fetches.length, 1);
+  const [url, init] = ctx.fetches[0];
+  assert.equal(url, PROXY);
+  assert.equal(init.method, 'POST');
+  assert.deepEqual(plain(init.headers), { 'Content-Type': 'application/json' }, 'só o tipo de conteúdo: nada de sessão nem CSRF');
+  assert.equal(init.credentials, 'omit', 'não envia cookies');
+  const body = JSON.parse(init.body);
+  assert.deepEqual(Object.keys(body).sort(), ['context', 'lang', 'messages']);
+  assert.deepEqual(body.messages, [{ role: 'user', content: 'Que treino faço hoje?' }]);
+  assert.equal(body.lang, 'pt');
+  assert.equal(body.context.goal, 'Ganhar massa muscular');
+  assert.deepEqual(plain(ctx.AS.messages), [{ role: 'user', content: 'Que treino faço hoje?' }, { role: 'assistant', content: 'Resposta do servidor intermédio' }]);
+  assert.equal(ctx.AS.error, '');
+});
+
+test('online: erros do servidor intermédio aparecem com a mensagem dele; falhas de rede e respostas estragadas têm mensagem própria', async () => {
+  const cases = [
+    [async () => new Response(JSON.stringify({ error: 'Atingiste o limite de mensagens ao assistente nesta hora. Tenta mais tarde.' }), { status: 429 }), /limite de mensagens/],
+    [async () => new Response(JSON.stringify({ error: 'O assistente está ocupado. Tenta daqui a um minuto.' }), { status: 503 }), /ocupado/],
+    [async () => { throw new TypeError('Failed to fetch'); }, /Sem ligação ao assistente/],
+    [async () => new Response('<html>erro</html>', { status: 502 }), /não respondeu/],
+    [async () => new Response('isto não é JSON', { status: 200 }), /não respondeu/],
+    [async () => new Response('null', { status: 200 }), /não respondeu/],
+    [async () => new Response(JSON.stringify({ reply: '   ' }), { status: 200 }), /não respondeu/],
+    [async () => new Response(JSON.stringify({}), { status: 200 }), /não respondeu/],
+  ];
+  for (const [fetchImpl, message] of cases) {
+    const ctx = loadAssistant({ demo: true, url: PROXY, fetchImpl });
+    await ctx.asSend('olá');
+    assert.match(ctx.AS.error, message);
+    assert.deepEqual(plain(ctx.AS.messages), [{ role: 'user', content: 'olá' }], 'a pergunta fica para tentar de novo');
+    assert.equal(ctx.AS.busy, false);
+  }
+});
+
+test('online: "Tentar de novo" repete o pedido ao servidor intermédio sem duplicar a pergunta', async () => {
+  let attempt = 0;
+  const ctx = loadAssistant({ demo: true, url: PROXY, fetchImpl: async () => (++attempt === 1 ? new Response('{}', { status: 503 }) : new Response(JSON.stringify({ reply: 'Agora sim' }), { status: 200 })) });
+  await ctx.asSend('olá');
+  assert.ok(ctx.AS.error);
+  ctx.asHandleAction('as-retry', {});
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(ctx.fetches.length, 2);
+  assert.deepEqual(JSON.parse(ctx.fetches[1][1].body).messages, [{ role: 'user', content: 'olá' }]);
+  assert.deepEqual(plain(ctx.AS.messages).map(m => m.content), ['olá', 'Agora sim']);
+});
+
+test('online: o ecrã mostra o chat quando há servidor intermédio e, sem ele, explica como ligar (só à equipa)', () => {
+  assert.match(loadAssistant({ demo: true, url: PROXY }).assistantPage(), /data-form="assistant\.send"/);
+  const admin = loadAssistant({ demo: true, url: '', user: { id: 'a', role: 'admin' } }).assistantPage();
+  assert.match(admin, /STRONGGYM_ASSISTANT_URL/);
+  assert.match(admin, /assistant-proxy/);
+  assert.doesNotMatch(admin, /<textarea/);
+  const member = loadAssistant({ demo: true, url: '' }).assistantPage();
+  assert.doesNotMatch(member, /STRONGGYM_ASSISTANT_URL|assistant-proxy|\.env/);
+  assert.match(member, /ainda não está disponível/);
+  const server = loadAssistant({ demo: false, assistantAi: false, user: { id: 'a', role: 'admin' } }).assistantPage();
+  assert.match(server, /ANTHROPIC_API_KEY=sk-ant-…/, 'com o backend a nota continua a falar do .env');
+  assert.doesNotMatch(server, /STRONGGYM_ASSISTANT_URL/);
+});
+
+test('config.js: o endereço do servidor intermédio é público, vem vazio e pode ser definido de fora', () => {
+  const config = read('frontend/config.js');
+  assert.match(config, /window\.STRONGGYM_ASSISTANT_URL = window\.STRONGGYM_ASSISTANT_URL \|\| ''/);
+  assert.doesNotMatch(config, /sk-ant-/);
+  const w = { };
+  const context = vm.createContext({ window: w, location: { hostname: 'almeida394.github.io', protocol: 'https:', href: 'https://almeida394.github.io/stronggym/frontend/' }, URL });
+  vm.runInContext(config, context);
+  assert.equal(w.STRONGGYM_DEMO, true);
+  assert.equal(w.STRONGGYM_ASSISTANT_URL, '');
+  const preset = { STRONGGYM_ASSISTANT_URL: PROXY };
+  vm.runInContext(config, vm.createContext({ window: preset, location: { hostname: 'x.github.io', protocol: 'https:', href: 'https://x.github.io/' }, URL }));
+  assert.equal(preset.STRONGGYM_ASSISTANT_URL, PROXY);
 });

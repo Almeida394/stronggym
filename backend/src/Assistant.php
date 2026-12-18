@@ -105,7 +105,8 @@ final class Assistant
         $messages = [];
         foreach ($raw as $item) {
             need(is_array($item) && in_array($item['role'] ?? null, ['user', 'assistant'], true) && is_string($item['content'] ?? null), 'Mensagem inválida.');
-            $content = trim($item['content']);
+            // Apara espaços de todos os tipos (também os não separáveis), como o servidor intermédio.
+            $content = trim(preg_replace('/^[\p{Z}\s]+|[\p{Z}\s]+$/u', '', $item['content']) ?? '');
             need($content !== '', 'Mensagem inválida.');
             $limit = $item['role'] === 'user' ? self::MAX_USER_CHARS : self::MAX_REPLY_CHARS * 2;
             need(mb_strlen($content) <= $limit, 'A mensagem é demasiado longa.');

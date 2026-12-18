@@ -20,7 +20,7 @@ test('o Apache serve o site e a API PHP está ligada ao MySQL', async () => {
 });
 
 test('o código do backend, a configuração e os ficheiros privados não são acessíveis', async () => {
-  for (const file of ['/backend/config.php', '/backend/config.local.php', '/backend/src/StrongGym.php', '/backend/src/Assistant.php', '/backend/assistant-ai.json', '/backend/src/Database.php',
+  for (const file of ['/backend/config.php', '/backend/config.local.php', '/backend/src/StrongGym.php', '/backend/src/Assistant.php', '/backend/assistant-ai.json', '/assistant-proxy/worker.js', '/assistant-proxy/wrangler.toml', '/backend/src/Database.php',
     '/backend/database/schema.sql', '/backend/', '/backend/src/', '/PALAVRA-PASSE-DONOS.txt', '/README.md', '/.git/config', '/.gitignore', '/.env', '/.env.example',
     '/.htaccess', '/tests/backend/fixture.php', '/tests/run-tests.mjs', '/frontend/desktop/main.go', '/package.json', '/frontend/icons/',
     '/backend/api/../config.php', '/backend/%61pi/../config.php']) {

@@ -1,5 +1,7 @@
 /* Strongym — dicionário português → inglês e padrões para textos dinâmicos. */
 Object.assign(SG.dict,{
+"Origem não autorizada.": "Origin not allowed.",
+"O assistente atingiu o limite de hoje. Tenta amanhã.": "The assistant has reached its limit for today. Try again tomorrow.",
 "Assistente": "Assistant",
 "O endereço configurado para o assistente não é seguro. Usa HTTPS.": "The address configured for the assistant is not secure. Use HTTPS.",
 "O assistente não está configurado neste servidor.": "The assistant is not set up on this server.",

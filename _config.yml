@@ -2,6 +2,7 @@
 exclude:
   - backend
   - tests
+  - assistant-proxy
   - frontend/desktop
   - package.json
   - Iniciar_StrongGym.bat

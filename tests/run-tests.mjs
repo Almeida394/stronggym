@@ -88,6 +88,11 @@ if (want('backend') || want('e2e')) {
       STRONGGYM_FAKE_AI: `http://127.0.0.1:${fakePort}`,
     });
     const port = await freePort();
+    // O servidor intermédio do assistente (o que o site online usa), ligado à API de mentira e só para o site deste teste.
+    const workerPort = await freePort();
+    const proxy = spawn(process.execPath, [path.join('tests', 'worker-server.mjs'), String(workerPort), `http://127.0.0.1:${fakePort}`, `http://127.0.0.1:${port}`], { cwd: root, stdio: 'ignore' });
+    await waitFor(`http://127.0.0.1:${workerPort}/health`);
+    dbEnv.STRONGGYM_ASSISTANT_PROXY = `http://127.0.0.1:${workerPort}/`;
     const server = spawn(php, ['-d', 'display_errors=1', '-S', `127.0.0.1:${port}`, '-t', root], { cwd: root, env: { ...process.env, ...dbEnv }, stdio: 'ignore' });
     const base = `http://127.0.0.1:${port}`;
     try {
@@ -108,6 +113,7 @@ if (want('backend') || want('e2e')) {
     } finally {
       server.kill();
       fake.kill();
+      proxy.kill();
       await new Promise(r => setTimeout(r, 300));
       spawnSync(php, [fixture, 'drop'], { cwd: root, env: { ...process.env, ...dbEnv }, stdio: 'inherit' });
     }
