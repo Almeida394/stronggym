@@ -1,0 +1,360 @@
+/*
+ * Assistente de treino e nutrição no navegador (Edge/Chrome sem janela), ligado ao backend PHP e a MySQL.
+ * O backend fala com a API da Anthropic de mentira (tests/fake-anthropic.mjs): nunca gasta a chave.
+ */
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { launch } from './browser.mjs';
+import { fixture, uniqueName } from '../backend/client.mjs';
+
+const BASE = process.env.STRONGGYM_TEST_URL;
+const SITE = `${BASE}/frontend/`;
+const FAKE = process.env.STRONGGYM_FAKE_AI;
+if (!FAKE) throw new Error('Corre os testes com: npm test (a API de mentira é ligada por tests/run-tests.mjs)');
+let page;
+
+before(async () => { fixture('clear-attempts'); page = await launch(); });
+after(async () => { await page?.close(); });
+
+const fakeRequests = async () => (await fetch(`${FAKE}/__requests`)).json();
+const resetFake = () => fetch(`${FAKE}/__reset`, { method: 'POST' });
+
+async function portuguese() {
+  await page.waitFor(`typeof SG === 'object' && typeof rerender === 'function'`, 'o site carregado');
+  await page.eval(`SG.lang !== 'pt' && (SG.setLang('pt'), rerender())`);
+}
+
+async function register(name = uniqueName('chat'), password = 'segura123') {
+  fixture('clear-attempts'); // o limite é de 10 registos por hora por IP e estes testes criam mais contas
+  await page.clearCookies();
+  await page.goto(SITE);
+  await portuguese();
+  await page.waitText('Bom ter-te de volta.');
+  await page.click('Registar conta');
+  await page.waitText('O teu próximo nível começa aqui.');
+  await page.fill('username', name);
+  await page.fill('password', password);
+  await page.fill('password2', password);
+  await page.submit('form.login-form');
+  await page.waitFor(`location.hash === '#dashboard'`, 'o painel do membro');
+  await page.waitText(`Olá, ${name}.`);
+  if ((await page.text()).includes('Instalar a app Strongym')) await page.click('Agora não');
+  return name;
+}
+
+async function openAssistant() {
+  await page.goto(SITE + '#assistant');
+  await page.waitFor(`document.querySelector('#as-input')`, 'a caixa de texto do assistente');
+}
+
+/** Escreve na caixa e envia como o cliente (botão Enviar); espera pela resposta. */
+async function ask(text) {
+  const users = await page.eval(`document.querySelectorAll('.as-msg.as-user').length`);
+  await page.fill('text', text);
+  await page.submit('form.as-form');
+  await page.waitFor(`(() => {
+    const all = [...document.querySelectorAll('.as-msg')];
+    return document.querySelectorAll('.as-msg.as-user').length === ${users + 1} && all.length && all.at(-1).classList.contains('as-bot') && !document.querySelector('.as-typing');
+  })()`, `a resposta a "${text}"`);
+}
+
+const thread = () => page.eval(`[...document.querySelectorAll('.as-msg')].map(m => (m.classList.contains('as-user') ? 'U|' : 'A|') + m.innerText.trim())`);
+
+test('o menu tem o Assistente e a página começa com a saudação e as sugestões', async () => {
+  await register();
+  await resetFake();
+  assert.ok((await page.eval(`[...document.querySelectorAll('.sidebar .nav-link')].map(b => b.textContent.trim())`)).includes('Assistente'));
+  await page.click('Assistente');
+  await page.waitFor(`location.hash === '#assistant'`, 'a página do assistente');
+  await page.waitText('Pergunta-me o que quiseres');
+  assert.equal(await page.eval(`document.querySelectorAll('.as-idea').length`), 4);
+  assert.equal(await page.eval(`document.title`), 'Assistente · Strongym');
+  assert.equal(await page.eval(`document.querySelectorAll('[data-action="as-new"]').length`), 0, 'sem conversa não há "Nova conversa"');
+  assert.equal((await fakeRequests()).length, 0, 'abrir a página não gasta pedidos');
+});
+
+test('uma sugestão envia a pergunta e a resposta aparece; o assistente recebe o resumo do My Plan', async () => {
+  await register();
+  // My Plan: dados, local e objetivo
+  await page.goto(SITE + '#my_plan');
+  await page.waitText('Vamos conhecer-te');
+  await page.fill('height', '178');
+  await page.fill('weight', '82');
+  await page.fill('age', '24');
+  await page.submit('form[data-form="myplan.data"]');
+  await page.waitText('Onde vais treinar?');
+  await page.submit('form[data-form="myplan.place"]');
+  await page.waitText('Qual é o teu objetivo?');
+  await page.fill('goal', 'quero perder peso, sou vegetariano e alérgico a amendoim, 3 dias por semana');
+  await page.submit('form[data-form="myplan.goal"]');
+  await page.waitText('O teu plano está pronto');
+
+  await resetFake();
+  await openAssistant();
+  await page.click('Que treino posso fazer hoje?');
+  await page.waitFor(`document.querySelectorAll('.as-msg').length === 2 && !document.querySelector('.as-typing')`, 'a resposta à sugestão');
+  const messages = await thread();
+  assert.ok(messages.some(m => m === 'U|Que treino posso fazer hoje?'));
+  assert.ok(messages.some(m => m === 'A|Resposta de teste: Que treino posso fazer hoje?'));
+  assert.equal(await page.eval(`document.querySelectorAll('.as-idea').length`), 0, 'as sugestões desaparecem depois da primeira pergunta');
+
+  const [sent] = await fakeRequests();
+  assert.deepEqual(sent.body.messages, [{ role: 'user', content: 'Que treino posso fazer hoje?' }]);
+  assert.match(sent.body.system, /- Objetivo: Perder peso/);
+  assert.match(sent.body.system, /- Dieta: Vegetariano/);
+  assert.match(sent.body.system, /- Alergias e intolerâncias: amendoim/);
+  assert.match(sent.body.system, /- Altura: 178 cm/);
+  assert.match(sent.body.system, /- Calorias diárias do plano: \d{4} kcal/);
+  assert.ok(sent.headers['x-api-key'].startsWith('sk-ant-teste-'), 'a chave segue do servidor, não do navegador');
+  const pageSource = await page.eval(`document.documentElement.outerHTML + JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage))`);
+  assert.ok(!pageSource.includes(sent.headers['x-api-key']), 'a chave nunca chega ao navegador');
+});
+
+test('Enter envia e Shift+Enter muda de linha; o cursor volta à caixa depois da resposta', async () => {
+  await register();
+  await openAssistant();
+  await page.eval(`(() => {
+    const input = document.querySelector('#as-input');
+    input.value = 'primeira linha'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    const shift = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true });
+    window.__shiftPrevented = !input.dispatchEvent(shift);
+  })()`);
+  assert.equal(await page.eval(`window.__shiftPrevented`), false, 'Shift+Enter não é bloqueado (muda de linha)');
+  assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 0, 'e não envia');
+  await page.fill('text', 'Quantas séries faço para as costas?');
+  await page.eval(`document.querySelector('#as-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  await page.waitFor(`document.querySelectorAll('.as-msg').length === 2 && !document.querySelector('.as-typing')`, 'a resposta ao Enter');
+  assert.equal(await page.eval(`document.activeElement && document.activeElement.id`), 'as-input');
+  assert.equal(await page.eval(`document.querySelector('#as-input').value`), '', 'a caixa fica vazia');
+});
+
+test('durante a espera aparece "a escrever" e a caixa fica bloqueada', async () => {
+  await register();
+  await openAssistant();
+  await page.fill('text', 'uma pergunta normal');
+  // o estado de espera dura pouco: vê-se o desenho do ecrã logo a seguir ao envio, antes da resposta
+  await page.eval(`(() => {
+    window.__sawTyping = false;
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('.as-typing') && document.querySelector('#as-input')?.disabled && document.querySelector('.as-form button')?.disabled) window.__sawTyping = true;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  })()`);
+  await page.submit('form.as-form');
+  await page.waitFor(`document.querySelectorAll('.as-msg').length === 2 && !document.querySelector('.as-typing')`, 'a resposta');
+  assert.equal(await page.eval(`window.__sawTyping`), true);
+});
+
+test('HTML e scripts na resposta aparecem como texto e o negrito funciona', async () => {
+  await register();
+  await openAssistant();
+  await ask('FAKE_HTML');
+  assert.equal(await page.eval(`window.__xss === undefined`), true, 'nenhum script correu');
+  assert.equal(await page.eval(`document.querySelectorAll('.as-bubble img, .as-bubble script').length`), 0);
+  const html = await page.eval(`document.querySelector('.as-msg.as-bot:last-of-type .as-bubble').innerHTML`);
+  assert.match(html, /&lt;img src=x onerror=/);
+  assert.match(html, /<strong>negrito<\/strong>/);
+});
+
+test('a pergunta do cliente também é mostrada como texto', async () => {
+  await register();
+  await openAssistant();
+  await ask('<img src=x onerror="window.__xss=3"> e <b>negrito</b>');
+  assert.equal(await page.eval(`window.__xss === undefined`), true);
+  assert.equal(await page.eval(`document.querySelectorAll('.as-user .as-bubble img, .as-user .as-bubble b').length`), 0);
+});
+
+test('erro da API: mostra a mensagem, mantém a pergunta e "Tentar de novo" repete sem duplicar', async () => {
+  await register();
+  await openAssistant();
+  await resetFake();
+  await page.fill('text', 'uma pergunta FAKE_429');
+  await page.submit('form.as-form');
+  await page.waitFor(`document.querySelector('.as-error')`, 'o aviso de erro');
+  assert.match(await page.eval(`document.querySelector('.as-error').innerText`), /O assistente está ocupado/);
+  assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 1, 'a pergunta ficou na conversa');
+  assert.equal(await page.eval(`document.querySelector('#as-input').disabled`), false, 'pode escrever de novo');
+  await page.click('Tentar de novo');
+  await page.waitFor(`document.querySelector('.as-error') && !document.querySelector('.as-typing')`, 'o segundo erro');
+  assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 1, 'a pergunta não foi duplicada');
+  assert.equal((await fakeRequests()).length, 2, 'o pedido foi repetido uma vez');
+  assert.ok(!(await page.text()).includes('rate_limit'), 'nada da API chega ao ecrã');
+});
+
+test('a conversa fica ao recarregar a página; "Nova conversa" apaga-a', async () => {
+  await register();
+  await openAssistant();
+  await ask('primeira pergunta');
+  await ask('segunda pergunta');
+  await page.reload();
+  await page.waitFor(`document.querySelector('#as-input')`, 'a página recarregada');
+  assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 2, 'as duas perguntas continuam lá');
+  await page.waitText('Resposta de teste: segunda pergunta');
+  await page.click('Nova conversa');
+  await page.waitFor(`document.querySelectorAll('.as-msg').length === 1`, 'a conversa vazia');
+  assert.equal(await page.eval(`document.querySelectorAll('.as-idea').length`), 4);
+  await page.reload();
+  await page.waitFor(`document.querySelector('#as-input')`, 'a página recarregada');
+  assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 0, 'continua vazia depois de recarregar');
+});
+
+test('a conversa envia só as últimas mensagens ao fim de muitas perguntas', async () => {
+  await register();
+  await openAssistant();
+  await resetFake();
+  for (let i = 1; i <= 8; i++) await ask(`pergunta número ${i}`);
+  const sent = await fakeRequests();
+  assert.equal(sent.length, 8);
+  const last = sent.at(-1).body.messages;
+  assert.ok(last.length <= 12, `${last.length} mensagens enviadas`);
+  assert.equal(last[0].role, 'user');
+  assert.deepEqual(last.at(-1), { role: 'user', content: 'pergunta número 8' });
+  assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 8, 'o ecrã mostra a conversa toda');
+});
+
+test('terminar a sessão apaga a conversa: outra conta não a vê', async () => {
+  const first = await register();
+  await openAssistant();
+  await ask('uma pergunta privada');
+  const key = 'stronggym-assistant-' + await page.eval('state.user.id');
+  assert.ok(await page.eval(`sessionStorage.getItem(${JSON.stringify(key)}) !== null`), 'a conversa estava guardada');
+  await page.goto(SITE + '#account');
+  await page.waitFor(`document.querySelector('[data-action="logout"]')`, 'o botão de terminar sessão');
+  await page.click('[data-action="logout"]');
+  await page.waitText('Bom ter-te de volta.');
+  assert.equal(await page.eval(`sessionStorage.getItem(${JSON.stringify(key)})`), null, 'a conversa foi apagada ao terminar a sessão');
+  await register();
+  await openAssistant();
+  assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 0);
+  assert.ok(!(await page.text()).includes('uma pergunta privada'));
+  assert.notEqual(first, null);
+});
+
+test('em inglês: ecrã, sugestões e pedido com lang "en"; o idioma pode mudar a meio da conversa', async () => {
+  await register();
+  await openAssistant();
+  await ask('pergunta em português');
+  await page.click('button[data-action="toggle-lang"]');
+  await page.waitText('Ask about training and nutrition');
+  assert.equal(await page.eval(`document.querySelector('.page-heading h1').innerText`), 'Assistant.');
+  assert.equal(await page.eval(`document.querySelector('#as-input').placeholder`), 'Write your question…');
+  assert.equal(await page.eval(`document.querySelectorAll('.as-msg.as-user').length`), 1, 'a conversa continua');
+  await resetFake();
+  await ask('a question in English');
+  assert.equal((await fakeRequests())[0].body.system.includes('Reply in English.'), true);
+  assert.equal(await page.eval(`document.title`), 'Assistant · Strongym');
+  await page.click('button[data-action="toggle-lang"]');
+  await page.waitText('Tira dúvidas de treino e alimentação');
+});
+
+test('sem chave no servidor: o membro vê que não está disponível e a equipa vê como ligar', async () => {
+  const name = await register();
+  await openAssistant();
+  await page.eval(`state.assistantAi = false; render();`);
+  await page.waitText('O assistente ainda não está ligado');
+  assert.equal(await page.eval(`!!document.querySelector('#as-input')`), false);
+  assert.ok(!(await page.text()).includes('ANTHROPIC_API_KEY'), 'o membro não vê instruções de configuração');
+  fixture('promote', name);
+  await page.reload();
+  await page.waitFor(`typeof state === 'object' && state && state.user.role === 'admin'`, 'a conta de administrador');
+  await page.eval(`location.hash = '#assistant'; state.assistantAi = false; render();`);
+  await page.waitText('ANTHROPIC_API_KEY=sk-ant-…');
+});
+
+test('no telemóvel: sem barra de deslocamento lateral e com a caixa de texto utilizável', async () => {
+  await register();
+  await openAssistant();
+  await ask('pergunta no telemóvel');
+  await page.viewport(375, 812, true);
+  await page.goto(SITE + '#assistant');
+  await page.waitFor(`document.querySelector('#as-input')`, 'o assistente no telemóvel');
+  assert.equal(await page.eval(`document.documentElement.scrollWidth <= window.innerWidth`), true, 'sem scroll horizontal');
+  assert.equal(await page.eval(`document.querySelector('.as-form').getBoundingClientRect().width > 250`), true);
+  await ask('outra pergunta no telemóvel');
+  await page.viewport(1280, 900, false);
+});
+
+test('o site online (modo sem servidor) não mostra o assistente e #assistant volta ao painel', async () => {
+  // O config.js escolhe o modo online pelo endereço (github.io). Aqui força-se o mesmo resultado antes de o site carregar.
+  const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `Object.defineProperty(window, 'STRONGGYM_DEMO', { get: () => true, set: () => {}, configurable: true });`,
+  });
+  try {
+    await page.clearCookies();
+    await page.goto(SITE + '?online=1');
+    await page.waitFor(`typeof SG === 'object' && typeof rerender === 'function'`, 'o site online carregado');
+    assert.equal(await page.eval(`window.STRONGGYM_DEMO`), true, 'o modo online está ligado');
+    await portuguese();
+    await page.waitText('Bom ter-te de volta.');
+    await page.click('Registar conta');
+    await page.waitText('O teu próximo nível começa aqui.');
+    const name = uniqueName('online');
+    await page.fill('username', name);
+    await page.fill('password', 'segura123');
+    await page.fill('password2', 'segura123');
+    await page.submit('form.login-form');
+    await page.waitText(`Olá, ${name}.`);
+    assert.equal((await page.eval(`[...document.querySelectorAll('.sidebar .nav-link')].map(b => b.textContent.trim())`)).includes('Assistente'), false, 'sem separador');
+    await page.eval(`location.hash = '#assistant'`);
+    await page.waitFor(`!document.querySelector('.as-chat') && document.title.startsWith('Visão geral')`, 'o regresso ao painel');
+    assert.equal(await page.eval(`!!document.querySelector('#as-input')`), false);
+  } finally {
+    await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await page.eval(`localStorage.removeItem('stronggym-online-v2')`);
+  }
+});
+
+test('site online: o dono regista-se com o seu nome e a sua palavra-passe e vê a administração; os outros nomes não', async () => {
+  const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `Object.defineProperty(window, 'STRONGGYM_DEMO', { get: () => true, set: () => {}, configurable: true });`,
+  });
+  const open = async () => {
+    await page.clearCookies();
+    await page.goto(SITE + '?online=' + Date.now());
+    await page.waitFor(`typeof SG === 'object' && typeof rerender === 'function'`, 'o site online carregado');
+    await portuguese();
+    await page.waitText('Bom ter-te de volta.');
+  };
+  const sign = async (name, password) => {
+    await page.click('Registar conta');
+    await page.waitText('O teu próximo nível começa aqui.');
+    await page.fill('username', name);
+    await page.fill('password', password);
+    await page.fill('password2', password);
+    await page.submit('form.login-form');
+    await page.waitFor(`typeof state === 'object' && state && state.user && state.user.username === ${JSON.stringify(name)}`, `a conta ${name}`);
+  };
+  try {
+    await open();
+    await page.eval(`localStorage.removeItem('stronggym-online-v2')`);
+    await open();
+    await sign('RodrigoAlmeida', 'a-minha-palavra-passe');
+    assert.equal(await page.eval(`state.user.role`), 'admin');
+    assert.ok(await page.eval(`!!document.querySelector('select.mode-select, .sidebar-mode')`), 'tem o seletor da administração');
+    await page.eval(`location.hash = '#admin'`);
+    await page.waitText('Uma app. Toda a visão.');
+    // terminar a sessão e voltar a entrar com as mesmas credenciais
+    await page.eval(`location.hash = '#account'`);
+    await page.waitFor(`document.querySelector('[data-action="logout"]')`, 'terminar sessão');
+    await page.click('[data-action="logout"]');
+    await page.waitText('Bom ter-te de volta.');
+    await page.fill('username', 'RodrigoAlmeida');
+    await page.fill('password', 'errada');
+    await page.submit('form.login-form');
+    await page.waitText('Palavra-passe incorreta.');
+    await page.fill('password', 'a-minha-palavra-passe');
+    await page.submit('form.login-form');
+    await page.waitFor(`typeof state === 'object' && state && state.user && state.user.username === 'RodrigoAlmeida' && state.user.role === 'admin'`, 'o dono dentro da conta');
+    // outro nome qualquer é só membro
+    await page.eval(`localStorage.removeItem('stronggym-online-v2')`);
+    await open();
+    await sign('Rodrigo', 'a-minha-palavra-passe');
+    assert.equal(await page.eval(`state.user.role`), 'member');
+    assert.equal(await page.eval(`!!document.querySelector('select.mode-select, .sidebar-mode')`), false);
+    await page.eval(`location.hash = '#admin'`);
+    await page.waitFor(`!document.body.innerText.includes('Uma app. Toda a visão.')`, 'o membro não vê a administração');
+  } finally {
+    await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await page.eval(`localStorage.removeItem('stronggym-online-v2')`);
+  }
+});

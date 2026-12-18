@@ -2,11 +2,16 @@
    Como o GitHub Pages não corre PHP nem MySQL, esta versão imita a mesma API do backend
    (login, register, logout, state, action) e guarda os dados neste navegador.
    A base de dados começa a zero, sem contas: cada visitante regista a sua.
-   Aqui não há segredos nem contas de donos: tudo o que está neste ficheiro é público.
+   Aqui não há segredos: tudo o que está neste ficheiro é público. Os nomes dos donos (OWNERS) estão reservados para o
+   administrador, mas sem palavra-passe: cada dono regista a sua conta no próprio navegador, escolhe a palavra-passe ao
+   registar e fica administrador só nesse navegador (os dados online ficam todos no navegador, não há nada partilhado).
    Com o backend (../backend, PHP + MySQL no WampServer) o config.js desliga este modo e o site usa a API. */
 window.StrongGymDemo = (() => {
   const key = 'stronggym-online-v2';
-  const CATALOG = 2;
+  const CATALOG = 3;
+  const OWNERS = ['rodrigoalmeida', 'guilhermesantos'];
+  const OWNER_PLAN = {id: 'owner', name: 'Dono', price: 0, hidden: true, features: ['Acesso total e gratuito', 'Área de membro e de administração', 'My Plan completo (ginásio e casa)', 'Leitor de comida no telemóvel, sem instalar a app']};
+  const isOwner = name => OWNERS.includes(String(name).toLowerCase());
   let db = null;
   const today = () => new Date().toLocaleDateString('en-CA');
   const nowIso = () => new Date().toISOString();
@@ -55,10 +60,12 @@ window.StrongGymDemo = (() => {
         db.catalog = CATALOG;
       } catch (_) {} // sem rede: fica para a próxima visita
     }
-    /* Já não há contas de donos online (a palavra-passe esteve pública): apaga-as dos navegadores que ainda as têm. */
-    db.users = db.users.filter(u => u.data.plan !== 'owner');
+    /* As contas de donos antigas tinham uma palavra-passe que esteve pública no GitHub: apagam-se uma vez. */
+    if (!db.ownersPurged) { db.users = db.users.filter(u => u.data.plan !== 'owner'); db.ownersPurged = true; }
+    /* Quem tem o nome de um dono é administrador (só neste navegador); o plano "Dono" é escondido. */
+    db.plans = db.plans.filter(p => p.id !== 'owner').concat([OWNER_PLAN]);
+    for (const u of db.users) if (isOwner(u.username)) { u.data.role = 'admin'; u.data.plan = 'owner'; }
     if (!db.users.some(u => u.id === db.session)) db.session = null;
-    db.plans = db.plans.filter(p => p.id !== 'owner');
     for (const u of db.users) u.data.id = u.id;
     save();
   }
@@ -72,7 +79,7 @@ window.StrongGymDemo = (() => {
   function newUser(login, passwordHash) {
     const plans = db.plans.filter(p => !p.hidden);
     const id = uid();
-    const user = {id, username: login, password: passwordHash, data: {id, username: login, name: login, email: '', phone: '', goal: 'Melhorar a forma física', plan: plans[0] ? plans[0].id : 'basic', role: 'member', memberSince: today()}};
+    const user = {id, username: login, password: passwordHash, data: {id, username: login, name: login, email: '', phone: '', goal: 'Melhorar a forma física', plan: isOwner(login) ? 'owner' : (plans[0] ? plans[0].id : 'basic'), role: isOwner(login) ? 'admin' : 'member', memberSince: today()}};
     db.users.push(user);
     return user;
   }

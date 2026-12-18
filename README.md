@@ -18,6 +18,7 @@ stronggym/
 │   ├── myplan.js             My Plan: interpreta o objetivo e cria o plano de treino
 │   ├── myplan-food.js        My Plan: pratos, porções, dietas e alergias
 │   ├── food.js               Leitor de comida (food-ai.json: reconhecimento pela foto)
+│   ├── assistant.js          Assistente de treino e nutrição (conversa com o Claude)
 │   ├── demo.js               Modo online: imita a API no navegador (GitHub Pages)
 │   ├── i18n.js · i18n-en.js  Tradução para inglês
 │   ├── styles.css · icons/   Aspeto do site
@@ -29,6 +30,8 @@ stronggym/
 │   ├── api/index.php         Único ficheiro PHP acessível pela web (entrada da API)
 │   ├── src/StrongGym.php     Lógica: contas, sessões, aulas, check-in, desafios, administração
 │   ├── src/FoodScanner.php   Leitor de comida: envia a fotografia ao Claude e lê os alimentos
+│   ├── src/Assistant.php     Assistente de treino e nutrição: valida a conversa e fala com o Claude
+│   ├── assistant-ai.json     Instruções e modelo do assistente (só no servidor)
 │   ├── src/Database.php      Ligação ao MySQL (PDO) e instalação automática da base de dados
 │   ├── src/helpers.php       Validação dos dados e erros
 │   ├── database/schema.sql   Tabelas do MySQL
@@ -72,7 +75,10 @@ raiz do projeto, que **nunca vai para o GitHub** e que o Apache não serve. Cada
 As variáveis de ambiente do sistema com os mesmos nomes têm prioridade sobre o `.env`.
 
 O **site online (GitHub Pages)** não tem servidor, por isso não pode guardar segredos: tudo o que lá está é público.
-Não tem contas de donos nem área de administração; cada visitante cria a sua conta, guardada só no próprio navegador.
+Cada visitante cria a sua conta, guardada só no próprio navegador. Os nomes `RodrigoAlmeida` e `GuilhermeSantos` estão
+reservados para administrador, mas **sem palavra-passe no código**: o dono clica em *Registar conta*, escolhe a palavra-passe
+(pode ser igual à do `.env`) e fica administrador nesse navegador, com a área de administração. Como os dados online ficam
+todos no navegador e nada é partilhado, quem se registar com esse nome só administra a sua própria cópia.
 
 ## Leitor de comida com reconhecimento automático
 
@@ -87,8 +93,26 @@ O reconhecimento usa o Claude (API da Anthropic). O modelo, as instruções e o 
   As fotografias vão para `…/backend/api/index.php/food-scan` e a chave nunca sai do servidor (limite: 30 fotografias por
   membro e por hora). O PHP precisa da extensão `curl` (ligada por defeito no WampServer). Se der erro de certificado HTTPS,
   indica o ficheiro `cacert.pem` em `STRONGGYM_CURL_CA_FILE`, no mesmo `.env`.
-- **Site online (GitHub Pages):** não há servidor para guardar a chave (e uma chave no navegador de toda a gente não seria
-  segura), por isso o reconhecimento automático só funciona com o backend. Online, o cliente escreve os ingredientes.
+- **Site online (GitHub Pages):** não há servidor para guardar a chave. Um administrador (conta de dono criada no
+  navegador) pode guardá-la no próprio dispositivo, no leitor de comida, e as fotografias seguem desse dispositivo para a
+  Anthropic. Os restantes clientes escrevem os ingredientes.
+
+## Assistente de treino e nutrição
+
+No menu **Assistente**, o cliente conversa com o Claude sobre exercícios, treinos em casa e no ginásio, refeições,
+calorias, proteína e recuperação. Com cada pergunta segue um resumo do cliente tirado do My Plan (objetivo, nível, dieta,
+alergias, calorias e proteína do plano, peso), porque o My Plan fica guardado no navegador.
+
+- **Ligar:** escreve `ANTHROPIC_API_KEY=sk-ant-...` no `.env` (a mesma chave do leitor de comida) e recarrega a página.
+  Sem chave, a página explica como ligar (só aos administradores) e o assistente não responde.
+- **Instruções e modelo:** `backend/assistant-ai.json`. O modelo de origem é o `claude-sonnet-5-5`; para trocar, põe
+  `STRONGGYM_ASSISTANT_MODEL=claude-haiku-5-5` (mais barato) no `.env`.
+- **Segurança:** a chave nunca sai do servidor. O pedido exige sessão e código CSRF, tem limite de 30 mensagens por hora
+  por membro e o servidor valida tudo o que vem do site (formato, tamanho e só campos conhecidos no resumo do cliente, numa
+  linha cada um). A resposta é mostrada como texto, nunca como HTML. As regras do assistente (só treino e nutrição, não
+  dá diagnósticos nem dietas extremas, respeita alergias) estão nas instruções.
+- **Privacidade:** a conversa fica só na janela do navegador (`sessionStorage`) e apaga-se ao terminar a sessão.
+- **Só com o backend:** o site online (GitHub Pages) não tem servidor para guardar a chave, por isso lá o separador não aparece.
 
 ## Ligação entre o frontend e o backend
 
@@ -122,12 +146,12 @@ npm test
 | Comando | O que testa |
 |---|---|
 | `npm run test:frontend` | Ficheiros do site e da PWA, `config.js`, ligação ao backend, modo online (`demo.js`) e My Plan |
-| `npm run test:backend` | API PHP + MySQL: contas, sessões, segurança, aulas, check-in, desafios, administração |
+| `npm run test:backend` | API PHP + MySQL: contas, sessões, segurança, aulas, check-in, desafios, administração e assistente |
 | `npm run test:e2e` | O site no Edge/Chrome (sem janela): registo, login, treino, My Plan, inglês, telemóvel, modo app, administração |
 | `npm run test:apache` | A instalação no WampServer: o site abre e os ficheiros privados estão protegidos |
 
 Os testes do backend e do navegador usam uma base de dados à parte (`stronggym_test`), criada e apagada pelos
-próprios testes. Os testes do Apache só leem: não alteram a base de dados verdadeira.
+próprios testes, e uma API da Anthropic de mentira (`tests/fake-anthropic.mjs`): o assistente nunca gasta a tua chave. Os testes do Apache só leem: não alteram a base de dados verdadeira.
 
 ## App para Windows
 

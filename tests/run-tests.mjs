@@ -78,6 +78,15 @@ if (want('backend') || want('e2e')) {
   } else {
     const fixture = path.join('tests', 'backend', 'fixture.php');
     spawnSync(php, [fixture, 'drop'], { cwd: root, env: { ...process.env, ...dbEnv }, stdio: 'inherit' });
+    // API da Anthropic de mentira (outro processo, porque os testes correm em spawnSync): o assistente nunca gasta a chave a sério.
+    const fakePort = await freePort();
+    const fake = spawn(process.execPath, [path.join('tests', 'fake-anthropic.mjs'), String(fakePort)], { cwd: root, stdio: 'ignore' });
+    await waitFor(`http://127.0.0.1:${fakePort}/__health`);
+    Object.assign(dbEnv, {
+      STRONGGYM_ANTHROPIC_URL: `http://127.0.0.1:${fakePort}/v1/messages`,
+      ANTHROPIC_API_KEY: 'sk-ant-teste-' + randomBytes(10).toString('hex'),
+      STRONGGYM_FAKE_AI: `http://127.0.0.1:${fakePort}`,
+    });
     const port = await freePort();
     const server = spawn(php, ['-d', 'display_errors=1', '-S', `127.0.0.1:${port}`, '-t', root], { cwd: root, env: { ...process.env, ...dbEnv }, stdio: 'ignore' });
     const base = `http://127.0.0.1:${port}`;
@@ -98,6 +107,7 @@ if (want('backend') || want('e2e')) {
       }
     } finally {
       server.kill();
+      fake.kill();
       await new Promise(r => setTimeout(r, 300));
       spawnSync(php, [fixture, 'drop'], { cwd: root, env: { ...process.env, ...dbEnv }, stdio: 'inherit' });
     }

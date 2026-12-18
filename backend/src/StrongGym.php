@@ -13,6 +13,7 @@ final class StrongGym
     private const LOGIN_LIMIT_PER_IP = 40;     // tentativas falhadas por IP, em 15 minutos
     private const REGISTER_LIMIT_PER_IP = 10;  // contas novas por IP, numa hora
     private const FOOD_SCANS_PER_HOUR = 30;    // fotografias analisadas pela IA, por membro
+    private const ASSISTANT_MESSAGES_PER_HOUR = 30; // mensagens ao assistente de treino e nutrição, por membro
     // Hash bcrypt de um valor aleatório: faz o login de um utilizador inexistente demorar o mesmo tempo.
     private const DUMMY_HASH = '$2y$10$DbZ6wfyqvezonwW.BbhNa.U3IbsxLC3pE14pvedZ.7EpJgORu5Zti';
     private const STARTER_WORKOUT = ['id' => 'starter', 'title' => 'Treino de adaptação', 'subtitle' => 'Plano inicial · corpo inteiro', 'trainer' => 'Equipa Strongym',
@@ -75,6 +76,21 @@ final class StrongGym
         return [200, FoodScanner::scan($this->config, $data), null];
     }
 
+    /**
+     * Assistente de treino e nutrição: POST assistant {messages, context, lang}. Fora de handle() pelo mesmo motivo do
+     * leitor de comida: a resposta da IA demora e não deve prender o GET_LOCK nem uma transação.
+     */
+    public function assistant(array $data, ?string $token, string $csrf): array
+    {
+        [$user, $sessionCsrf] = $this->session($token);
+        need($csrf !== '' && hash_equals($sessionCsrf, $csrf), 'Pedido de segurança inválido. Atualiza a página.', 403);
+        need(Assistant::enabled($this->config), 'O assistente não está configurado neste servidor.', 503, 'assistant_off');
+        $key = 'assistant:' . $user['id'];
+        need($this->attempts($key, 3600) < self::ASSISTANT_MESSAGES_PER_HOUR, 'Atingiste o limite de mensagens ao assistente nesta hora. Tenta mais tarde.', 429);
+        $this->addAttempt($key);
+        return [200, Assistant::chat($this->config, $data), null];
+    }
+
     private function rollBack(): void
     {
         if ($this->db->inTransaction()) {
@@ -92,6 +108,7 @@ final class StrongGym
             $result = $this->state($user);
             $result['csrf'] = $sessionCsrf;
             $result['foodAi'] = FoodScanner::enabled($this->config);
+            $result['assistantAi'] = Assistant::enabled($this->config);
             return [200, $result, null];
         }
         need($method === 'POST', 'Endpoint não encontrado.', 404);

@@ -11,6 +11,7 @@ if (PHP_SAPI !== 'cli') {
 }
 require __DIR__ . '/../../backend/src/helpers.php';
 require __DIR__ . '/../../backend/src/Database.php';
+require __DIR__ . '/../../backend/src/Assistant.php';
 $config = require __DIR__ . '/../../backend/config.php';
 if (!str_ends_with($config['db_name'], '_test')) {
     fwrite(STDERR, "Recusado: os testes só usam bases de dados terminadas em _test (STRONGGYM_DB_NAME).\n");
@@ -48,6 +49,31 @@ switch ($command) {
         $salt = bin2hex(random_bytes(16));
         $db->prepare('UPDATE users SET password = ? WHERE username = ?')
             ->execute(['web:' . $salt . ':' . hash_pbkdf2('sha256', $arg(3), $salt, 100000, 64), $arg(2)]);
+        break;
+    case 'assistant-url': // o endereço da API do assistente aceite ou recusado (a chave só viaja por HTTPS)
+        try {
+            echo Assistant::endpoint(['anthropic_api_url' => $argv[2] ?? '']);
+        } catch (ApiError $error) {
+            echo 'recusado ', $error->status, ' ', $error->errorCode;
+        }
+        break;
+    case 'assistant-off': // sem chave no .env o assistente responde 503 assistant_off, antes de qualquer pedido de rede
+        try {
+            Assistant::chat(['anthropic_api_key' => '', 'assistant_file' => __DIR__ . '/../../backend/assistant-ai.json'], ['messages' => [['role' => 'user', 'content' => 'Olá']]]);
+            echo 'respondeu';
+        } catch (ApiError $error) {
+            echo $error->status, ' ', $error->errorCode;
+        }
+        break;
+    case 'assistant-context': // o resumo do cliente que entra nas instruções (JSON no argumento 2)
+        echo encode(Assistant::contextLines(decode($arg(2))));
+        break;
+    case 'assistant-messages': // as mensagens que seguem para o modelo, ou o erro (JSON no argumento 2)
+        try {
+            echo encode(Assistant::messages(json_decode($arg(2), true)));
+        } catch (ApiError $error) {
+            echo 'recusado ', $error->status;
+        }
         break;
     case 'hash': // tipo de hash guardado (web: ou $2y$)
         $query = $db->prepare('SELECT password FROM users WHERE username = ?');

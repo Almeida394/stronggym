@@ -25,6 +25,7 @@ require __DIR__ . '/../src/helpers.php';
 require __DIR__ . '/../src/Database.php';
 require __DIR__ . '/../src/StrongGym.php';
 require __DIR__ . '/../src/FoodScanner.php';
+require __DIR__ . '/../src/Assistant.php';
 $config = require __DIR__ . '/../config.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -95,6 +96,10 @@ try {
     $token = $_COOKIE['stronggym_session'] ?? null;
     if ($method === 'POST' && $route === 'food-scan') {
         [$status, $body] = $app->foodScan($data, is_string($token) ? $token : null, (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+        respond($status, $body);
+    }
+    if ($method === 'POST' && $route === 'assistant') {
+        [$status, $body] = $app->assistant($data, is_string($token) ? $token : null, (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
         respond($status, $body);
     }
     [$status, $body, $cookie] = $app->handle($method, $route, $data, is_string($token) ? $token : null,

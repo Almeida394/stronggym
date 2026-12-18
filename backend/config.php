@@ -61,6 +61,11 @@ $config = [
     // Leitor de comida: chave da API da Anthropic (Claude) para reconhecer a comida pela fotografia.
     // Vazia = o cliente escreve os ingredientes, como antes.
     'anthropic_api_key' => $env('ANTHROPIC_API_KEY'),
+    // Assistente de treino e nutrição: instruções e modelo (o modelo pode ser trocado com STRONGGYM_ASSISTANT_MODEL).
+    'assistant_file' => __DIR__ . '/assistant-ai.json',
+    'assistant_model' => $env('STRONGGYM_ASSISTANT_MODEL'),
+    // Só para testes ou para um proxy: endereço da API (tem de ser HTTPS, ou http://localhost). Vazio = API da Anthropic.
+    'anthropic_api_url' => $env('STRONGGYM_ANTHROPIC_URL'),
     // Só se o PHP não validar o HTTPS (erro de certificado): caminho para o ficheiro cacert.pem.
     'curl_ca_file' => $env('STRONGGYM_CURL_CA_FILE'),
 ];
