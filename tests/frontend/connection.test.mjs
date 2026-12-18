@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { loadConfig, read } from './load.mjs';
+import { execFileSync } from 'node:child_process';
+import { loadConfig, read, root } from './load.mjs';
 
 test('config.js: no GitHub Pages usa o modo online (sem servidor)', () => {
   assert.equal(loadConfig('https://almeida394.github.io/stronggym/frontend/').STRONGGYM_DEMO, true);
@@ -56,14 +57,28 @@ test('os mesmos códigos de erro de login no backend, no modo online e no site',
   assert.ok(read('frontend/app.js').includes("'user_not_found'"));
 });
 
-test('os donos têm a mesma palavra-passe no site online e no backend', () => {
-  const demoHash = /const OWNER_PASSWORD_HASH = '([^']+)'/.exec(read('frontend/demo.js'))[1];
-  const phpHash = /OWNER_PASSWORD_HASH = '([^']+)'/.exec(read('backend/src/Database.php'))[1];
-  assert.equal(phpHash, 'web:' + demoHash);
-  for (const owner of ['RodrigoAlmeida', 'GuilhermeSantos']) {
-    assert.ok(read('frontend/demo.js').includes(`'${owner}'`));
-    assert.ok(read('backend/src/Database.php').includes(`'${owner}'`));
+test('nenhuma palavra-passe, hash ou chave de API está no repositório: os segredos vão para o .env', () => {
+  let files;
+  try { files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return; }
+  assert.ok(!files.includes('.env'), 'o .env nunca pode estar no Git');
+  assert.ok(files.includes('.env.example'));
+  const secrets = [[/sk-ant-[A-Za-z0-9_-]{20,}/, 'chave da Anthropic'], [/\b[0-9a-f]{32}:[0-9a-f]{64}\b/, 'hash PBKDF2 (sal:hash)'],
+    [/\bweb:[0-9a-f]{16,}:[0-9a-f]{64}\b/, 'hash web:'], [/\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}/, 'hash bcrypt']];
+  for (const file of files.filter(f => !/\.(png|ico|exe|jpg|jpeg|gif|woff2?)$/i.test(f))) {
+    // DUMMY_HASH é um hash falso, usado só para o login demorar o mesmo tempo quando o utilizador não existe.
+    const text = read(file).split('\n').filter(line => !line.includes('DUMMY_HASH')).join('\n');
+    for (const [pattern, what] of secrets) assert.ok(!pattern.test(text), `${file} tem ${what}`);
   }
+  const example = read('.env.example');
+  for (const name of ['STRONGGYM_OWNER_PASSWORD', 'ANTHROPIC_API_KEY']) assert.match(example, new RegExp(`^${name}=$`, 'm'), `${name} no .env.example tem de ficar vazio`);
+  assert.match(read('.gitignore'), /^\.env$/m);
+  assert.match(read('.gitignore'), /^!\.env\.example$/m);
+});
+
+test('o backend lê os segredos do .env e não do código', () => {
+  const config = read('backend/config.php');
+  for (const name of ['STRONGGYM_OWNER_PASSWORD', 'ANTHROPIC_API_KEY', 'STRONGGYM_DB_PASS']) assert.ok(config.includes(`'${name}'`), name);
+  assert.ok(config.includes("/../.env"));
 });
 
 test('todas as mensagens fixas do backend têm tradução em inglês', () => {

@@ -95,10 +95,43 @@ test('donos: RodrigoAlmeida e GuilhermeSantos são administradores com o plano o
   for (const o of owners) {
     assert.equal(o.role, 'admin');
     assert.equal(o.plan, 'owner');
-    assert.equal(o.hash, 'web:');
+    assert.equal(o.hash, '$2y$', 'bcrypt, nunca o antigo hash "web:" que esteve público');
   }
   const s = await (await member('planos')).state();
   assert.deepEqual(s.plans.find(p => p.id === 'owner')?.hidden, true);
+});
+
+const OWNER_PASSWORD = process.env.STRONGGYM_OWNER_PASSWORD;
+
+test('os donos entram com a palavra-passe do .env; ao mudá-la a antiga deixa de servir e as sessões fecham', async () => {
+  assert.ok(OWNER_PASSWORD && OWNER_PASSWORD.length >= 12, 'o teste precisa de STRONGGYM_OWNER_PASSWORD');
+  fixture('clear-attempts');
+  assert.equal((await new Client().login('RodrigoAlmeida', 'errada')).status, 401);
+  const open = new Client();
+  assert.equal((await open.login('RodrigoAlmeida', OWNER_PASSWORD)).status, 200);
+  const nova = 'Nova-' + OWNER_PASSWORD;
+  fixture('owners-sync', nova);
+  try {
+    assert.equal((await open.call('GET', 'state')).status, 401, 'a sessão aberta fecha');
+    assert.equal((await new Client().login('RodrigoAlmeida', OWNER_PASSWORD)).status, 401);
+    assert.equal((await new Client().login('RodrigoAlmeida', nova)).status, 200);
+  } finally {
+    fixture('owners-sync', OWNER_PASSWORD);
+  }
+  assert.equal((await new Client().login('RodrigoAlmeida', OWNER_PASSWORD)).status, 200);
+});
+
+test('sem palavra-passe no .env, um dono com o antigo hash "web:" fica bloqueado', async () => {
+  fixture('clear-attempts');
+  fixture('owner-web', 'GuilhermeSantos', 'a-palavra-passe-antiga');
+  try {
+    fixture('owners-sync', '');
+    assert.equal(fixture('hash', 'GuilhermeSantos'), '!');
+    assert.equal((await new Client().login('GuilhermeSantos', 'a-palavra-passe-antiga')).status, 401);
+  } finally {
+    fixture('owners-sync', OWNER_PASSWORD);
+  }
+  assert.equal((await new Client().login('GuilhermeSantos', OWNER_PASSWORD)).status, 200);
 });
 
 test('palavras-passe do site online (web:) funcionam e passam a bcrypt', async () => {

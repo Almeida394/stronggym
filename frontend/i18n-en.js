@@ -588,7 +588,7 @@ Object.assign(SG.dict,{
 "Ativa a extensão curl do PHP no WampServer para usar o reconhecimento automático.": "Turn on the PHP curl extension in WampServer to use automatic recognition.",
 "Fotografia inválida.": "Invalid photo.",
 "A fotografia é demasiado grande.": "The photo is too large.",
-"O PHP não consegue validar o certificado HTTPS da API. Indica o ficheiro cacert.pem em curl.cainfo (php.ini) ou em curl_ca_file (config.local.php).": "PHP cannot validate the API's HTTPS certificate. Set the cacert.pem file in curl.cainfo (php.ini) or in curl_ca_file (config.local.php).",
+"O PHP não consegue validar o certificado HTTPS da API. Indica o ficheiro cacert.pem em curl.cainfo (php.ini) ou em STRONGGYM_CURL_CA_FILE (.env).": "PHP cannot validate the API's HTTPS certificate. Set the cacert.pem file in curl.cainfo (php.ini) or in STRONGGYM_CURL_CA_FILE (.env).",
 "Sem ligação ao serviço de reconhecimento. Tenta novamente.": "No connection to the recognition service. Please try again.",
 "A chave da API configurada no servidor não é válida.": "The API key set on the server is not valid.",
 "O serviço de reconhecimento está ocupado. Tenta daqui a um minuto.": "The recognition service is busy. Try again in a minute.",

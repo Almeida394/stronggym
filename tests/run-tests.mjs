@@ -6,6 +6,7 @@
  *   --apache    instalação no WampServer (http://localhost/stronggym/), só leitura
  * Sem opções corre tudo. Precisa do Node 22+, do PHP e do MySQL do WampServer ligado.
  */
+import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
@@ -68,7 +69,8 @@ if (want('frontend')) runNodeTests('Frontend (site, PWA, modo online, My Plan)',
 
 if (want('backend') || want('e2e')) {
   const php = findPhp();
-  const dbEnv = { STRONGGYM_DB_NAME: process.env.STRONGGYM_TEST_DB || 'stronggym_test' };
+  // Os testes usam a sua própria palavra-passe dos donos, gerada em cada execução (nunca a do .env).
+  const dbEnv = { STRONGGYM_DB_NAME: process.env.STRONGGYM_TEST_DB || 'stronggym_test', STRONGGYM_OWNER_PASSWORD: randomBytes(12).toString('hex') };
   const phpOk = spawnSync(php, ['-r', "exit(extension_loaded('pdo_mysql') ? 0 : 1);"]).status === 0;
   if (!phpOk) {
     if (want('backend')) skip('Backend (API PHP + MySQL)', 'PHP com pdo_mysql não encontrado (define PHP_BIN)');

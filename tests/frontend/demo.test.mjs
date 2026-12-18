@@ -15,13 +15,12 @@ const rejects = async (promise, status, code) => {
   assert.fail('devia ter dado erro ' + status);
 };
 
-test('começa só com os donos, os planos e os desafios; sem sessão dá 401', async () => {
+test('começa sem contas (e sem donos), só com os planos e os desafios; sem sessão dá 401', async () => {
   const { demo, storage } = loadDemo();
   await rejects(demo.request('/api/state'), 401);
   const db = JSON.parse(storage.getItem('stronggym-online-v2'));
-  assert.deepEqual(plain(db.users.map(u => u.username)), ['RodrigoAlmeida', 'GuilhermeSantos']);
-  assert.ok(db.users.every(u => u.data.role === 'admin' && u.data.plan === 'owner'));
-  assert.deepEqual(db.plans.map(p => p.id), ['essential', 'premium', 'elite', 'app', 'owner']);
+  assert.deepEqual(plain(db.users), []);
+  assert.deepEqual(db.plans.map(p => p.id), ['essential', 'premium', 'elite', 'app']);
 });
 
 test('registo, login, erros com código e logout', async () => {
@@ -60,10 +59,10 @@ test('os dados ficam guardados entre visitas (localStorage)', async () => {
   assert.equal(s.occupancy.current, 1);
 });
 
-test('regras iguais às do backend: plano oculto, admin, treino diário e erro sem alterar dados', async () => {
+test('regras iguais às do backend: sem plano de donos, sem admin, treino diário e erro sem alterar dados', async () => {
   const { demo } = loadDemo();
   await demo.request('/api/register', { username: 'regras', password: 'segura1' });
-  await rejects(demo.request('/api/action', { action: 'subscription.change', plan: 'owner' }), 403);
+  await rejects(demo.request('/api/action', { action: 'subscription.change', plan: 'owner' }), 404);
   await rejects(demo.request('/api/action', { action: 'admin.notice.add', title: 'Aviso', body: 'Teste' }), 403);
   await demo.request('/api/action', { action: 'workout.complete' });
   await rejects(demo.request('/api/action', { action: 'workout.complete' }), 409);
@@ -88,4 +87,20 @@ test('quem já tinha dados guardados recebe as assinaturas e os desafios novos, 
   assert.equal(s.challenges.find(c => c.id === 'ch1').unit, 'treinos');
   const text = JSON.stringify(s.plans);
   for (const gym of ['aulas', 'Check-in', 'Acesso livre ao ginásio']) assert.equal(text.includes(gym), false, gym);
+});
+
+test('as contas de dono (com a palavra-passe que esteve pública) são apagadas dos navegadores que ainda as têm', async () => {
+  const storage = memoryStorage();
+  await loadDemo(storage).demo.request('/api/register', { username: 'normal', password: 'segura1' });
+  const old = JSON.parse(storage.getItem('stronggym-online-v2'));
+  old.users.push({ id: 'dono1', username: 'RodrigoAlmeida', password: 'web:x:y', data: { username: 'RodrigoAlmeida', role: 'admin', plan: 'owner' } });
+  old.plans.push({ id: 'owner', name: 'Dono', hidden: true });
+  old.session = 'dono1';
+  storage.setItem('stronggym-online-v2', JSON.stringify(old));
+  const { demo } = loadDemo(storage);
+  await rejects(demo.request('/api/state'), 401);
+  const db = JSON.parse(storage.getItem('stronggym-online-v2'));
+  assert.deepEqual(plain(db.users.map(u => u.username)), ['normal']);
+  assert.equal(db.plans.some(p => p.id === 'owner'), false);
+  assert.equal(db.session, null);
 });

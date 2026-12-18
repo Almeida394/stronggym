@@ -41,6 +41,14 @@ switch ($command) {
         $salt = bin2hex(random_bytes(16));
         Database::createUser($db, $arg(2), $arg(2), null, 'member', null, 'web:' . $salt . ':' . hash_pbkdf2('sha256', $arg(3), $salt, 100000, 64));
         break;
+    case 'owners-sync': // aplica uma palavra-passe dos donos (vazia = sem palavra-passe no .env)
+        Database::ensureOwners($db, ['owner_password' => $argv[2] ?? ''] + $config);
+        break;
+    case 'owner-web': // dono com o antigo hash "web:" (que esteve público no GitHub)
+        $salt = bin2hex(random_bytes(16));
+        $db->prepare('UPDATE users SET password = ? WHERE username = ?')
+            ->execute(['web:' . $salt . ':' . hash_pbkdf2('sha256', $arg(3), $salt, 100000, 64), $arg(2)]);
+        break;
     case 'hash': // tipo de hash guardado (web: ou $2y$)
         $query = $db->prepare('SELECT password FROM users WHERE username = ?');
         $query->execute([$arg(2)]);

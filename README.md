@@ -55,14 +55,24 @@ Para fazer à mão:
 3. Abre <http://localhost/stronggym/>.
 
 Não é preciso importar nada: no primeiro pedido, o backend cria sozinho a base de dados `stronggym`, as tabelas,
-os planos, os desafios e as contas dos donos (**RodrigoAlmeida** e **GuilhermeSantos**, administradores, com a
-mesma palavra-passe do site online). A estrutura também está em `backend/database/schema.sql` para ver no phpMyAdmin.
+os planos, os desafios e as contas dos donos (**RodrigoAlmeida** e **GuilhermeSantos**, administradores).
+A estrutura também está em `backend/database/schema.sql` para ver no phpMyAdmin.
 
-Se o MySQL tiver palavra-passe ou outra porta, cria `backend/config.local.php` (não vai para o GitHub):
+### Segredos: ficheiro `.env`
 
-```php
-<?php return ['db_pass' => 'a-minha-palavra-passe', 'db_port' => 3306];
-```
+Nenhuma palavra-passe nem chave está no código (o repositório é público). Os segredos ficam no ficheiro **`.env`**, na
+raiz do projeto, que **nunca vai para o GitHub** e que o Apache não serve. Cada computador tem o seu:
+
+1. Copia `.env.example` para `.env`.
+2. Preenche `STRONGGYM_OWNER_PASSWORD` (12 ou mais caracteres): é a palavra-passe dos donos. Sem ela, as contas dos
+   donos não existem. Para a mudar, altera o `.env` e recarrega o site: as sessões abertas dos donos fecham.
+3. Opcional: `ANTHROPIC_API_KEY` (leitor de comida) e, se o MySQL tiver palavra-passe ou outra porta, `STRONGGYM_DB_PASS`
+   e `STRONGGYM_DB_PORT`.
+
+As variáveis de ambiente do sistema com os mesmos nomes têm prioridade sobre o `.env`.
+
+O **site online (GitHub Pages)** não tem servidor, por isso não pode guardar segredos: tudo o que lá está é público.
+Não tem contas de donos nem área de administração; cada visitante cria a sua conta, guardada só no próprio navegador.
 
 ## Leitor de comida com reconhecimento automático
 
@@ -73,15 +83,12 @@ editável: o cliente pode corrigir quantidades ou acrescentar alimentos e carreg
 O reconhecimento usa o Claude (API da Anthropic). O modelo, as instruções e o formato da resposta estão em
 `frontend/food-ai.json` (iguais no servidor e no site online). Sem chave, o leitor funciona como antes (ingredientes escritos).
 
-- **WampServer:** põe a chave em `backend/config.local.php` (não vai para o GitHub) e recarrega a página:
-  ```php
-  <?php return ['anthropic_api_key' => 'sk-ant-...'];
-  ```
+- **WampServer:** põe a chave no `.env` (`ANTHROPIC_API_KEY=sk-ant-...`, não vai para o GitHub) e recarrega a página.
   As fotografias vão para `…/backend/api/index.php/food-scan` e a chave nunca sai do servidor (limite: 30 fotografias por
   membro e por hora). O PHP precisa da extensão `curl` (ligada por defeito no WampServer). Se der erro de certificado HTTPS,
-  indica o ficheiro `cacert.pem` em `curl_ca_file` no mesmo `config.local.php`.
-- **Site online (GitHub Pages):** não há servidor, por isso um administrador pode guardar a chave no próprio telemóvel,
-  no leitor de comida (**Ligar o reconhecimento automático neste dispositivo**). A chave fica só nesse navegador.
+  indica o ficheiro `cacert.pem` em `STRONGGYM_CURL_CA_FILE`, no mesmo `.env`.
+- **Site online (GitHub Pages):** não há servidor para guardar a chave (e uma chave no navegador de toda a gente não seria
+  segura), por isso o reconhecimento automático só funciona com o backend. Online, o cliente escreve os ingredientes.
 
 ## Ligação entre o frontend e o backend
 

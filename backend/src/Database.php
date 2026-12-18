@@ -6,9 +6,8 @@ final class Database
 {
     public const SCHEMA_VERSION = '2';
 
-    /** Contas dos donos, iguais às da versão online (demo.js). A palavra-passe está em PALAVRA-PASSE-DONOS.txt. */
+    /** Contas dos donos. A palavra-passe NÃO está no código: vem de STRONGGYM_OWNER_PASSWORD, no ficheiro .env. */
     public const OWNERS = [['RodrigoAlmeida', 'Rodrigo Almeida'], ['GuilhermeSantos', 'Guilherme Santos']];
-    public const OWNER_PASSWORD_HASH = 'REMOVIDO';
     public const OWNER_PLAN = ['id' => 'owner', 'name' => 'Dono', 'price' => 0, 'hidden' => true,
         'features' => ['Acesso total e gratuito', 'Área de membro e de administração', 'My Plan completo (ginásio e casa)', 'Leitor de comida no telemóvel, sem instalar a app']];
 
@@ -33,10 +32,21 @@ final class Database
             $db->exec("USE `$name`");
         }
         $db->exec("SET time_zone = '+00:00'");
-        if (self::installedVersion($db) !== self::SCHEMA_VERSION) {
+        if (self::installedVersion($db) !== self::expectedVersion($config)) {
             self::install($db, $config);
         }
         return $db;
+    }
+
+    /**
+     * Versão da instalação: o esquema mais a data do .env. Quando o .env muda (por exemplo, nova palavra-passe
+     * dos donos), a instalação corre outra vez, que é segura de repetir, e atualiza as contas dos donos.
+     */
+    private static function expectedVersion(array $config): string
+    {
+        $file = (string) ($config['env_file'] ?? '');
+        $stamp = $file !== '' && is_file($file) ? (string) filemtime($file) : 'sem-env';
+        return self::SCHEMA_VERSION . '|' . $stamp;
     }
 
     private static function installedVersion(PDO $db): ?string
@@ -54,7 +64,7 @@ final class Database
         // Evita que dois pedidos ao mesmo tempo instalem a base de dados em simultâneo.
         $db->query("SELECT GET_LOCK('stronggym_install', 30)")->fetchColumn();
         try {
-            if (self::installedVersion($db) === self::SCHEMA_VERSION) {
+            if (self::installedVersion($db) === self::expectedVersion($config)) {
                 return;
             }
             $sql = file_get_contents(__DIR__ . '/../database/schema.sql');
@@ -65,8 +75,8 @@ final class Database
             $db->beginTransaction();
             self::seed($db, $config);
             self::catalog($db, $config);
-            self::ensureOwners($db);
-            $db->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([self::SCHEMA_VERSION]);
+            self::ensureOwners($db, $config);
+            $db->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([self::expectedVersion($config)]);
             $db->commit();
         } catch (Throwable $error) {
             if ($db->inTransaction()) {
@@ -101,14 +111,37 @@ final class Database
         }
     }
 
-    private static function ensureOwners(PDO $db): void
+    /**
+     * Cria as contas dos donos com a palavra-passe do .env e atualiza-as quando essa palavra-passe muda
+     * (as sessões abertas fecham). Sem palavra-passe no .env, nenhuma conta de dono é criada e as que ainda
+     * tenham o antigo hash do formato "web:" ficam bloqueadas: esse hash esteve público no GitHub.
+     */
+    public static function ensureOwners(PDO $db, array $config): void
     {
         self::put($db, 'plans', self::OWNER_PLAN['id'], self::OWNER_PLAN);
-        $exists = $db->prepare('SELECT 1 FROM users WHERE username = ?');
+        $password = (string) ($config['owner_password'] ?? '');
+        if ($password !== '' && strlen($password) < 12) {
+            error_log('Strongym: STRONGGYM_OWNER_PASSWORD tem de ter pelo menos 12 caracteres; as contas dos donos não foram criadas.');
+            $password = '';
+        }
+        $find = $db->prepare('SELECT id, password FROM users WHERE username = ?');
+        $update = $db->prepare('UPDATE users SET password = ? WHERE id = ?');
+        $logout = $db->prepare('DELETE FROM sessions WHERE user_id = ?');
         foreach (self::OWNERS as [$login, $name]) {
-            $exists->execute([$login]);
-            if (!$exists->fetchColumn()) {
-                self::createUser($db, $login, $name, null, 'admin', 'owner', self::OWNER_PASSWORD_HASH);
+            $find->execute([$login]);
+            $row = $find->fetch();
+            if ($password === '') {
+                if ($row && str_starts_with((string) $row['password'], 'web:')) {
+                    $update->execute(['!', $row['id']]);
+                    $logout->execute([$row['id']]);
+                }
+                continue;
+            }
+            if (!$row) {
+                self::createUser($db, $login, $name, $password, 'admin', 'owner');
+            } elseif (!password_matches($password, (string) $row['password'])) {
+                $update->execute([password_hash($password, PASSWORD_DEFAULT), $row['id']]);
+                $logout->execute([$row['id']]);
             }
         }
     }

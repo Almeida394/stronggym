@@ -2,7 +2,7 @@
 /*
  * Leitor de comida: reconhece os alimentos de uma fotografia e estima as quantidades, com o Claude (API da Anthropic).
  * O modelo, as instruções e o formato da resposta estão em frontend/food-ai.json (os mesmos do site online).
- * A chave da API fica só no servidor: backend/config.local.php  ->  ['anthropic_api_key' => 'sk-ant-...']
+ * A chave da API fica só no servidor: ficheiro .env  ->  ANTHROPIC_API_KEY=sk-ant-...
  * (ou na variável de ambiente ANTHROPIC_API_KEY). Sem chave, o leitor funciona como antes (ingredientes escritos).
  */
 declare(strict_types=1);
@@ -72,7 +72,7 @@ final class FoodScanner
 
         if ($raw === false) {
             error_log("Strongym: leitor de comida sem ligação à API (curl $errno)");
-            need($errno !== 60 && $errno !== 77, 'O PHP não consegue validar o certificado HTTPS da API. Indica o ficheiro cacert.pem em curl.cainfo (php.ini) ou em curl_ca_file (config.local.php).', 502);
+            need($errno !== 60 && $errno !== 77, 'O PHP não consegue validar o certificado HTTPS da API. Indica o ficheiro cacert.pem em curl.cainfo (php.ini) ou em STRONGGYM_CURL_CA_FILE (.env).', 502);
             throw new ApiError('Sem ligação ao serviço de reconhecimento. Tenta novamente.', 502);
         }
         $response = json_decode((string) $raw, true);
